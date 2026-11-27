@@ -287,7 +287,7 @@ PREGUNTAS = [
             "En el detalle de la liquidación, barra «Validar»:\n"
             "1. En la Power App abrí la misma liquidación y apretá Win + Shift + S para recortar la pantalla.\n"
             "2. Volvé a la app y tocá «Pegar captura de la Power App» (o Ctrl+V). También podés usar «Elegir imagen…».\n"
-            "3. En unos segundos se verifican cinco datos: Contrato, Kilos, Nro. Legal (COE), Fecha de Pago y "
+            "3. En unos segundos se verifican cuatro datos: Contrato, Nro. Legal (COE), Fecha de Pago y "
             "Nro. Doc. Interno. Cada tarjeta se pinta verde si coincide o roja si es distinta (con el valor que muestra "
             "la Power App, o «vacío» si el campo está vacío allá). Abajo queda la tabla con el detalle.\n"
             "La app busca cada etiqueta y lee el valor que está al lado. «No se ve» quiere decir que ese dato no "
@@ -304,7 +304,8 @@ PREGUNTAS = [
         "claves": "factura pdf importes validar descargar power app total retenciones coe",
         "respuesta": (
             "Descargá la factura de la Power App y, en el detalle de la liquidación, tocá «Cargar factura PDF…». "
-            "La app compara el total a pagar con el renglón «neto a pagar» / «total» de la factura, y busca el COE, el "
+            "La app compara el total a pagar con el renglón «neto a pagar» / «total» de la factura, con un margen "
+            "inicial de ±10% configurable, y busca el COE, el "
             "contrato, los kilos, el importe imponible y cada retención o percepción.\n"
             "Los importes coinciden si están dentro del «Margen ± %» de la barra Validar (uno solo para todas las "
             "facturas; se guarda y, si lo cambiás, la factura se vuelve a comparar). En cada importe se ve la "

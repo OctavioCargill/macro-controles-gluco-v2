@@ -6,7 +6,9 @@ from pathlib import Path
 import pytest
 
 from validacion import normalizar as N
-from validacion.comparador import COINCIDE, DISTINTO, NO_SE_VE, REVISAR, campo, comparar_captura, comparar_factura
+from validacion.comparador import (
+    COINCIDE, DISTINTO, NO_SE_VE, REVISAR, TOLERANCIA_POR_DEFECTO, campo, comparar_captura, comparar_factura,
+)
 from validacion.lectura import Renglon
 
 DATOS = Path(__file__).parent / "datos_validacion"
@@ -27,6 +29,7 @@ def test_normalizar():
     assert N.importe("15,020,000.00") == 15020000.0
     assert N.importe("206.334,84") == 206334.84
     assert N.importe("(1.500,00)") == -1500.0
+    assert N.importes_en("Importe Neto a Pagar: $ 20,393,689.32") == [20393689.32]
     assert N.codigo("3400-00085001") == "340000085001"
     assert N.codigo(340000085001.0) == "340000085001"
     assert N.codigo("34OOOOO85OO1", ocr=True) == "340000085001"
@@ -102,6 +105,52 @@ def test_factura_texto():
     assert _estados(comparar_factura(campos, renglones, tolerancia_pct=6))["Importe imponible (subtotal)"] == COINCIDE
 
 
+def test_total_factura_usa_importe_junto_a_neto_a_pagar():
+    renglon = Renglon(
+        "Importe Neto a Pagar: $ 20,393,689.32  IVA RG 4310/2018: $ 1,991,594.16  "
+        "Pago según condiciones: $ 18,402,095.16"
+    )
+    resultado = comparar_factura(
+        [campo("Total a pagar", "$ 20.393.689,32")], [renglon], tolerancia_pct=0.01
+    ).resultados[0]
+    assert resultado.estado == COINCIDE
+    assert resultado.leido == "$ 20.393.689,32"
+
+
+def test_factura_valida_percepcion_unica_con_total_agrupado():
+    percepcion = campo("Percepción: IIBB", "$ 21.500,00", "importe")
+    percepcion.grupo = "percepcion"
+    renglones = [Renglon("Total Percepciones: $ 21,500.00"), Renglon("Total a pagar: $ 1,000,000.00")]
+    resultado = comparar_factura(
+        [campo("Total a pagar", "$ 1.000.000,00"), percepcion], renglones
+    ).resultados[1]
+    assert resultado.estado == COINCIDE
+    assert resultado.leido == "$ 21.500,00"
+
+
+def test_factura_marca_diferencia_en_total_agrupado_de_percepciones():
+    percepcion = campo("Percepción: IIBB", "$ 40.000,00", "importe")
+    percepcion.grupo = "percepcion"
+    renglones = [Renglon("Total Percepciones: $ 21,500.00"), Renglon("Total a pagar: $ 1,000,000.00")]
+    resultado = comparar_factura(
+        [campo("Total a pagar", "$ 1.000.000,00"), percepcion], renglones, tolerancia_pct=10
+    ).resultados[1]
+    assert resultado.estado == DISTINTO
+    assert resultado.leido == "$ 21.500,00"
+
+
+def test_factura_valida_percepciones_en_cero():
+    percepcion = campo("Percepción: IIBB", "0,00", "importe")
+    percepcion.grupo = "percepcion"
+    renglones = [Renglon("Total Operación: $ 0.01  Total Percepciones: $ 0.00"),
+                 Renglon("Total a pagar: $ 1,000,000.00")]
+    resultado = comparar_factura(
+        [campo("Total a pagar", "$ 1.000.000,00"), percepcion], renglones
+    ).resultados[1]
+    assert resultado.estado == COINCIDE
+    assert resultado.leido == "$ 0,00"
+
+
 def test_factura_impuestos_agrupados_calculados_y_a_revisar():
     renglones = [Renglon(t) for t in ["Operacion con IVA 15.177.900,00",
                                       "Total percepciones 321.500,00",          # dos percepciones juntas
@@ -164,7 +213,19 @@ def test_captura_etiqueta_dos_puntos_como_la_power_app():
                        "Fecha de Pago Efectiva": DISTINTO}      # vacía en la Power App: no toma la fecha de otro campo
 
 
-def test_captura_solo_los_cinco_campos():
+def test_captura_solo_los_cuatro_campos_sin_kilos():
     from gui.validacion_detalle import CAMPOS_CAPTURA
 
-    assert CAMPOS_CAPTURA == ("Contrato", "Kilos", "Nro. Legal (COE)", "Fecha de Pago", "Nro. Doc. Interno")
+    assert CAMPOS_CAPTURA == ("Contrato", "Nro. Legal (COE)", "Fecha de Pago", "Nro. Doc. Interno")
+
+
+def test_tolerancia_predeterminada_factura_del_diez_por_ciento():
+    assert TOLERANCIA_POR_DEFECTO == 10.0
+
+
+def test_tolerancia_factura_acepta_hasta_diez_por_ciento():
+    total = campo("Total a pagar", "$ 1.000,00")
+    dentro = comparar_factura([total], [Renglon("Total a pagar: $ 1,100.00")]).resultados[0]
+    fuera = comparar_factura([total], [Renglon("Total a pagar: $ 1,100.11")]).resultados[0]
+    assert dentro.estado == COINCIDE
+    assert fuera.estado == DISTINTO

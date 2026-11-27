@@ -1,0 +1,40 @@
+{
+  "estados": {
+    "2": "Split o cambio de benficiario",
+    "F": "Validación Coherente",
+    "H": "Pendiente de liberar",
+    "A": "Liberado",
+    "P": "Transmitido a A9",
+    "M": "Anulado",
+    "Y": "Proximo a estado A",
+    "X": "ERROR - LEVANTAR INC"
+  },
+  "documentos_cobro": [
+    "RI",
+    "RT",
+    "RM",
+    "X&",
+    "X@",
+    "Q4",
+    "QJ"
+  ],
+  "tipos_signo_negativo": [
+    "AH",
+    "RI",
+    "RM",
+    "RT",
+    "X@",
+    "X&",
+    "Q4",
+    "QJ"
+  ],
+  "rutas": {
+    "020": "C:/Users/o163300/OneDrive - Cargill Inc/Desktop/APP GLUCO/macro-controles-gluco-v2/data/020.xlsx",
+    "067": "C:/Users/o163300/OneDrive - Cargill Inc/Desktop/APP GLUCO/macro-controles-gluco-v2/data/067.xlsx",
+    "propuestas": "",
+    "output_e1": "",
+    "historico": "C:/Users/o163300/OneDrive - Cargill Inc/Desktop/APP GLUCO/macro-controles-gluco-v2/data/Historico_Documentos_Controlados.xlsx",
+    "pagados": "C:\\Users\\o163300\\OneDrive - Cargill Inc\\Desktop\\APP GLUCO\\macro-controles-gluco-v2\\data\\historico_pagados.xlsx",
+    "020_limpiar": "C:/Users/o163300/OneDrive - Cargill Inc/Desktop/APP GLUCO/macro-controles-gluco-v2/data/020_LIMPIO.xlsx"
+  }
+}

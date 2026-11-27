@@ -9,6 +9,7 @@ Para cada dato de la app:
 Resultado por dato: COINCIDE, DISTINTO (con el valor que se leyó) o NO SE VE (no aparece en la captura o factura).
 """
 
+import re
 from dataclasses import dataclass, field
 
 from validacion import normalizar as N
@@ -18,7 +19,7 @@ DISTINTO = "distinto"
 NO_SE_VE = "no_se_ve"
 REVISAR = "revisar"            # factura: el impuesto no figura tal cual, pero el total coincide
 
-TOLERANCIA_POR_DEFECTO = 2.0   # % de variación aceptada en los importes de la factura (global)
+TOLERANCIA_POR_DEFECTO = 10.0  # % de variación aceptada en los importes de la factura (global)
 
 TIPO_IMPORTE = "importe"
 TIPO_NUMERO = "numero"
@@ -38,8 +39,6 @@ ALIAS = {
     "Tipo Documento": ["Tipo Documento", "Tipo Doc", "Tipo de Documento"],
     "Estado Liq.": ["Estado Liq.", "Estado Liq", "Estado de liquidación", "Estado"],
 }
-ETIQUETAS_TOTAL_FACTURA = ("neto a pagar", "total a pagar", "importe a pagar", "importe neto", "total neto",
-                           "pago segun condiciones", "importe total", "total")
 
 
 @dataclass
@@ -294,40 +293,61 @@ def comparar_captura(campos, renglones, archivo=""):
 
 # --------------------------------------------------------------------------- factura PDF
 def _total_de_la_factura(renglones):
-    """El importe del renglón «neto a pagar» / «total» (el último que aparece, que suele ser el final)."""
-    mejor = None
-    for etiqueta in ETIQUETAS_TOTAL_FACTURA:
-        for indice, renglon in enumerate(renglones):
-            if f" {etiqueta} " not in f" {N.texto(renglon.texto)} ":     # palabra entera: «subtotal» no es «total»
-                continue
-            importes = [i for i in N.importes_en(renglon.texto) if abs(i) >= 1]
-            texto_total = renglon.texto
-            if not importes:
-                # PDF escaneado: el importe es otro renglón a la derecha (o el de abajo)
-                vecinos = [c for c in _candidatos(renglon, renglones) if N.importes_en(c.texto)]
-                if not vecinos and indice + 1 < len(renglones):
-                    vecinos = [renglones[indice + 1]]
-                for vecino in vecinos:
-                    importes = [i for i in N.importes_en(vecino.texto) if abs(i) >= 1]
-                    if importes:
-                        texto_total = f"{renglon.texto} {vecino.texto}"
-                        break
-            if importes:
-                mejor = (texto_total, importes[-1])
-        if mejor:
-            return mejor
+    """Importe asociado a «neto a pagar» / «total a pagar», no otro importe de la misma línea."""
+    etiqueta_total = re.compile(
+        r"importe\s+neto\s+a\s+pagar|neto\s+a\s+pagar|total\s+a\s+pagar|importe\s+a\s+pagar|"
+        r"pago\s+seg[uú]n\s+condiciones|"
+        r"importe\s+neto(?=\s*(?:[:$]|-?\d|$))|total\s+neto(?=\s*(?:[:$]|-?\d|$))|"
+        r"importe\s+total(?=\s*(?:[:$]|-?\d|$))|"
+        r"(?<!\w)total(?!\w)(?=\s*(?:[:$]|-?\d|$))",
+        re.IGNORECASE,
+    )
+    for indice, renglon in enumerate(renglones):
+        etiqueta = etiqueta_total.search(renglon.texto)
+        if not etiqueta:
+            continue
+        importes = [i for i in N.importes_en(renglon.texto[etiqueta.end():]) if abs(i) >= 1]
+        texto_total = renglon.texto
+        if not importes:
+            # PDF escaneado: el importe puede estar a la derecha o debajo de la etiqueta.
+            vecinos = [c for c in _candidatos(renglon, renglones) if N.importes_en(c.texto)]
+            if not vecinos and indice + 1 < len(renglones):
+                vecinos = [renglones[indice + 1]]
+            for vecino in vecinos:
+                importes = [i for i in N.importes_en(vecino.texto) if abs(i) >= 1]
+                if importes:
+                    texto_total = f"{renglon.texto} {vecino.texto}"
+                    break
+        if importes:
+            return texto_total, importes[0]
     return None
+
+
+def _totales_impuestos_factura(renglones):
+    """Totales explícitos de grupos de impuestos publicados en la factura."""
+    totales = {}
+    patron_percepciones = re.compile(r"total\s+percepciones", re.IGNORECASE)
+    for renglon in renglones:
+        etiqueta = patron_percepciones.search(renglon.texto)
+        if not etiqueta:
+            continue
+        importes = N.importes_en(renglon.texto[etiqueta.end():])
+        if importes:
+            totales["percepcion"] = importes[0]
+    return totales
 
 
 def _dentro(esperado, leido, tolerancia_pct):
     """True si el importe leído está dentro de ±tolerancia% del de la app."""
+    if abs(esperado) < 0.005:
+        return abs(leido) < 0.005
     margen = abs(esperado) * tolerancia_pct / 100
     return abs(abs(leido) - abs(esperado)) <= max(margen, 0.011)
 
 
 def _diferencia(esperado, leido):
     if not esperado:
-        return ""
+        return "exacto" if abs(leido) < 0.011 else f"importe leído {_formato(leido)} con valor esperado $ 0,00"
     porcentaje = (abs(leido) - abs(esperado)) / abs(esperado) * 100
     if abs(porcentaje) < 0.005:
         return "exacto"
@@ -351,6 +371,7 @@ def comparar_factura(campos, renglones, archivo="", tolerancia_pct=TOLERANCIA_PO
     for renglon in renglones:
         importes.extend(i for i in N.importes_en(renglon.texto) if abs(i) >= 0.01)
     total_factura = _total_de_la_factura(renglones)
+    totales_impuestos = _totales_impuestos_factura(renglones)
     resultados = []
     pendientes = []                     # impuestos que no figuran solos: se resuelven al final
 
@@ -411,14 +432,30 @@ def comparar_factura(campos, renglones, archivo="", tolerancia_pct=TOLERANCIA_PO
         sumas = []
         for grupo, nombre in (("retencion", "total de retenciones"), ("percepcion", "total de percepciones")):
             del_grupo = [N.importe(c.valor) for c in impuestos if c.grupo == grupo]
-            if len(del_grupo) > 1:
+            if del_grupo:
                 sumas.append((grupo, nombre, sum(abs(v) for v in del_grupo)))
         if len(impuestos) > 1:
             sumas.append(("", "total de impuestos", sum(abs(N.importe(c.valor)) for c in impuestos)))
         total_ok = any(r.estado == COINCIDE and N.texto(r.titulo).startswith("total") for r in resultados)
         for campo_app, buscado in pendientes:
             resuelto = None
+            suma_grupo = sum(abs(N.importe(c.valor)) for c in impuestos if c.grupo == campo_app.grupo)
+            total_grupo = totales_impuestos.get(campo_app.grupo)
+            if campo_app.grupo and total_grupo is not None:
+                if _dentro(suma_grupo, total_grupo, tolerancia_pct):
+                    resuelto = Resultado(
+                        campo_app.titulo, campo_app.valor, COINCIDE, _formato(total_grupo),
+                        f"Incluido en el total de percepciones ({_formato(total_grupo)})",
+                    )
+                else:
+                    resuelto = Resultado(
+                        campo_app.titulo, campo_app.valor, DISTINTO, _formato(total_grupo),
+                        f"El total de percepciones no coincide con los importes de la app "
+                        f"({_diferencia(suma_grupo, total_grupo)})",
+                    )
             for grupo, nombre, suma in sumas:
+                if resuelto is not None:
+                    break
                 if grupo and campo_app.grupo != grupo:
                     continue
                 if not campo_app.grupo and grupo:

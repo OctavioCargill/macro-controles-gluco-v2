@@ -8,7 +8,10 @@ from difflib import SequenceMatcher
 # Confusiones típicas del OCR en números (solo se aplican cuando el dato de la app es numérico)
 _CONFUSIONES = str.maketrans({"o": "0", "O": "0", "i": "1", "I": "1", "l": "1", "|": "1", "s": "5", "S": "5",
                               "b": "8", "B": "8", "z": "2", "Z": "2"})
-_IMPORTE = re.compile(r"-?\$?\s?(?:\d{1,3}(?:[.\s]\d{3})+(?:,\d{1,2})?|\d+,\d{1,2}|\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+\.\d{2}|\d+)")
+_IMPORTE = re.compile(
+    r"-?\$?\s?(?:\d{1,3}(?:[.\s]\d{3})+(?:,\d{1,2})?|\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?"
+    r"|\d+,\d{1,2}|\d+\.\d{2}|\d+)"
+)
 
 
 def texto(valor):

@@ -44,7 +44,7 @@ def guardar_tolerancia(valor):
     ARCHIVO_CONFIG.write_text(json.dumps(contenido, indent=2), encoding="utf-8")
 ORIGEN = {"captura": "Power App", "factura": "Factura"}
 # Datos que se verifican contra la captura de la Power App (el resto se controla a mano)
-CAMPOS_CAPTURA = ("Contrato", "Kilos", "Nro. Legal (COE)", "Fecha de Pago", "Nro. Doc. Interno")
+CAMPOS_CAPTURA = ("Contrato", "Nro. Legal (COE)", "Fecha de Pago", "Nro. Doc. Interno")
 
 
 def _valor(fila, columnas):
