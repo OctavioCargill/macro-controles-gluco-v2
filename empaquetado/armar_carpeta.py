@@ -38,7 +38,8 @@ CÓMO SE USA
 2. Guardá los reportes en las subcarpetas de data. La app elige el más reciente de cada código:
    - data/control (Controlar): 044, 090 y 077  (el nombre tiene que empezar con 044, 090 o 077)
    - Netting:    usa el Histórico de controlados, el 077 y el 090
-   - data/liberación (Liberación): 020 y 067; para limpiar pagadas, el 020 nuevo con "limpiar" en el nombre
+   - data/liberación (Liberación): 020 y 067; para limpiar pagadas, el 020 nuevo con "limpiar" en el nombre;
+     para los totales a pagar (mail a tesorería), el 067 bajado al final con "final" en el nombre
 3. Abrí MacroControlesGlucoV2.exe.
 
 En la app, el botón "? Ayuda" (arriba a la derecha) y la tarjeta "Asistente" del menú responden las dudas de uso.
@@ -68,10 +69,12 @@ LEEME_DATA = """Guardá acá los reportes que bajás de SAP/E1. La app toma solo
   control/     044_...  090_...  077_...    Controlar y Netting
   liberación/  020_...  067_...             Liberación (Controlar pagos)
   liberación/  020_LIMPIAR_...              Liberación (Limpiar pagadas)
+  liberación/  067_FINAL_...                Liberación (Totales a pagar y mail)
 
 Archivos que escribe la app (no borrar):
   Historico_Documentos_Controlados.xlsx, historico_pagados.xlsx, Netting_Propuestos.xlsx
-Salidas: Propuestas_Netting.xlsx (Netting) y Netting_liberar.xlsx (Output E1).
+Salidas: Propuestas_Netting.xlsx (Netting), Netting_liberar.xlsx (Output E1) y
+"Pagos Glucovil dd-mm-aaaa (067 final).xlsx" (adjunto del mail de totales).
 Antes de cambiar los históricos la app guarda copias "_backup_fecha_hora".
 """
 

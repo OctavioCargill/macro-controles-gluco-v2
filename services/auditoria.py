@@ -84,7 +84,7 @@ CARPETAS_REPORTES = {
 EXTENSIONES_REPORTE = (".xlsx", ".xlsb", ".xlsm", ".xls", ".csv")
 
 
-def buscar_reporte(carpeta_data, codigo, *, limpiar=False, extensiones=None):
+def buscar_reporte(carpeta_data, codigo, *, limpiar=False, final=False, extensiones=None):
     """El reporte m?s reciente por fecha de modificaci?n en su carpeta."""
     carpeta_data = Path(carpeta_data).resolve()
     extensiones = extensiones or EXTENSIONES_REPORTE
@@ -98,6 +98,8 @@ def buscar_reporte(carpeta_data, codigo, *, limpiar=False, extensiones=None):
             and archivo.is_file()
             and (codigo != "020" or
                  any(t in archivo.stem.lower() for t in ("limpiar", "limpio")) == limpiar)
+            # 067 final (bajado después de liberar, para los totales a pagar): lleva «final» en el nombre
+            and (codigo != "067" or ("final" in archivo.stem.lower()) == final)
         ]
         if candidatos:
             return max(candidatos, key=lambda archivo: (archivo.stat().st_mtime_ns, archivo.name))

@@ -167,21 +167,25 @@ class MenuLiberacion(ctk.CTkFrame):
         ctk.CTkLabel(contenido, text="LIBERACIÓN · GLUCOVIL", font=T.ETIQUETA_CHICA, text_color=T.MARCA).pack(anchor="w")
         ctk.CTkLabel(contenido, text="Liberación de pagos", font=(T.FUENTE, 30, "bold"), text_color=T.TEXTO).pack(anchor="w")
         ctk.CTkLabel(
-            contenido, text="Controla los netting generados en E1 contra las propuestas, arma el Output E1 y pasa "
-                            "las liquidaciones pagadas al Histórico de pagados.",
+            contenido, text="Controla los netting generados en E1 contra las propuestas, arma el Output E1, pasa "
+                            "las liquidaciones pagadas al Histórico de pagados y manda los totales a pagar por mail.",
             font=T.CUERPO, text_color=T.TEXTO_SECUNDARIO, wraplength=900, justify="left",
         ).pack(anchor="w", pady=(2, 0))
         ctk.CTkLabel(contenido, text="Proceso de liberación", font=T.SUBTITULO, text_color=T.TEXTO).pack(
             anchor="w", pady=(32, 12))
         pasos = ctk.CTkFrame(contenido, fg_color="transparent")
         pasos.pack(fill="x")
-        for columna in range(3):
+        for columna in range(4):
             pasos.grid_columnconfigure(columna, weight=1, uniform="pasos")
         self.paso_control = TarjetaPaso(pasos, 1, "Controlar pagos", lambda: master.mostrar_pantalla("liberacion_control"))
         self.paso_revisar = TarjetaPaso(pasos, 2, "Revisar y liberar", lambda: master.mostrar_pantalla("liberacion_revision"))
         self.paso_limpiar = TarjetaPaso(pasos, 3, "Limpiar pagadas", lambda: master.mostrar_pantalla("liberacion_limpieza"))
-        for columna, tarjeta in enumerate((self.paso_control, self.paso_revisar, self.paso_limpiar)):
-            tarjeta.grid(row=0, column=columna, sticky="ew", padx=(0 if columna == 0 else 8, 0 if columna == 2 else 8))
+        self.paso_totales = TarjetaPaso(pasos, 4, "Totales a pagar", lambda: master.mostrar_pantalla("liberacion_totales"))
+        tarjetas = (self.paso_control, self.paso_revisar, self.paso_limpiar, self.paso_totales)
+        for columna, tarjeta in enumerate(tarjetas):
+            tarjeta.lbl_detalle.configure(wraplength=220)   # cuatro tarjetas por fila: el texto se corta antes
+            tarjeta.grid(row=0, column=columna, sticky="ew",
+                         padx=(0 if columna == 0 else 6, 0 if columna == len(tarjetas) - 1 else 6))
         ctk.CTkLabel(
             contenido,
             text=("Replica Macro_Controles_Netting_y_Compensa.xlsb. Los IDs de pago no se cargan a mano: se buscan "
@@ -194,6 +198,9 @@ class MenuLiberacion(ctk.CTkFrame):
         resultado = getattr(self.master, "liberacion_resultado", None)
         self.paso_limpiar.mostrar(
             "disponible", "Con el 020 bajado de nuevo: mueve lo pagado del Histórico de controlados a pagados.", "Abrir →")
+        self.paso_totales.mostrar(
+            "disponible", "Con el 067 final: controla estados A/P, suma transferencias y E-Cheq y arma el mail.",
+            "Abrir →")
         if resultado is None:
             self.paso_control.mostrar("siguiente", "Propuestas de netting, reportes 020 y 067.", "Empezar →")
             self.paso_revisar.mostrar("bloqueado", "Paquete por paquete: controles, liberación manual y Output E1.",
@@ -853,8 +860,10 @@ class PantallaLiberacionLimpieza(_ConTarea, ctk.CTkFrame):
         self.btn_limpiar = _boton(acciones, "Limpiar pagadas", self.limpiar, ancho=180)
         self.btn_limpiar.pack(side="left", padx=(12, 0))
         self.btn_limpiar.configure(state="disabled")
+        _boton(acciones, "Totales a pagar →", lambda: self.master.mostrar_pantalla("liberacion_totales"),
+               tipo="borde", ancho=150).pack(side="right")
         self.estado = ctk.CTkLabel(acciones, text="", font=T.ETIQUETA, text_color=T.TEXTO_SECUNDARIO, anchor="w",
-                                   justify="left", wraplength=620)
+                                   justify="left", wraplength=560)
         self.estado.pack(side="left", padx=16)
 
         panel = _panel(self)
@@ -1023,7 +1032,8 @@ class PantallaLiberacionLimpieza(_ConTarea, ctk.CTkFrame):
             self._previa = None
             self.btn_limpiar.configure(state="disabled")
             copias = ", ".join(Path(p).name for p in resultado.copias)
-            self.estado.configure(text=f"Listo. Copias de seguridad: {copias}", text_color=T.OK)
+            self.estado.configure(text=f"Listo. Copias de seguridad: {copias}. Siguiente: «Totales a pagar» con el "
+                                       "067 final.", text_color=T.OK)
             self._agregar_log(f"Listo: {texto}. Copias: {copias}")
         self.combo_vista.set("A mover")
         self._llenar_resultados()

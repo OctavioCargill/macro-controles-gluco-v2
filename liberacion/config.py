@@ -26,7 +26,10 @@ CONFIG_POR_DEFECTO = {
     "documentos_cobro": ["RI", "RT", "RM", "X&", "X@", "Q4", "QJ"],
     # Tipos del 020 a los que la macro les invierte el signo del importe cancelado
     "tipos_signo_negativo": ["AH", "RI", "RM", "RT", "X@", "X&", "Q4", "QJ"],
-    "rutas": {"020": "", "067": "", "propuestas": "", "output_e1": "", "historico": "", "pagados": "", "020_limpiar": ""},
+    "rutas": {"020": "", "067": "", "propuestas": "", "output_e1": "", "historico": "", "pagados": "", "020_limpiar": "",
+              "067_final": ""},
+    # Mail de totales a pagar (067 final). Direcciones separadas por «;». {fecha} = fecha de pago.
+    "mail": {"para": "", "cc": "", "asunto": "Pagos Glucovil {fecha}"},
 }
 
 
@@ -36,8 +39,8 @@ def cargar_config():
         try:
             guardado = json.loads(RUTA_CONFIG.read_text(encoding="utf-8"))
             for clave, valor in guardado.items():
-                if clave == "rutas" and isinstance(valor, dict):
-                    config["rutas"].update(valor)
+                if clave in ("rutas", "mail") and isinstance(valor, dict):
+                    config[clave].update(valor)
                 else:
                     config[clave] = valor
         except Exception:

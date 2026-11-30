@@ -99,4 +99,12 @@ La 85011 no entra porque todavía no vence.
    - En el registro de Netting, todo queda LIBERADO salvo la 54630 (CON ID DE PAGO) y la 54634 (EN PROPUESTA).
    - Se guardan copias `_backup_` de los dos históricos.
 
+### Totales a pagar (mail a tesorería)
+1. **Totales a pagar →** (o el paso 4 del menú de Liberación). El 067 aparece cargado: `067_FINAL_DEMO.xlsx`.
+2. Sale el aviso **«Pagos que no están en A ni P»**: X1 6003, GRANOS DEL CENTRO, estado **M (Anulado)**, que no se suma.
+3. Totales: **transferencias $ 38.680.000,00** (5 pagos) y **E-Cheq $ 6.100.000,00** (LA ESPERANZA).
+4. **Destinatarios…** → cargá una dirección de prueba (la tuya) y guardá.
+5. **Enviar por mail** → se guarda `Pagos Glucovil … (067 final).xlsx` con los totales al pie y se abre Outlook con
+   el mail listo. **No lo envíes** si es solo para grabar.
+
 Para cerrar la demo, podés volver al **Menú principal**: las tres etapas muestran su estado.

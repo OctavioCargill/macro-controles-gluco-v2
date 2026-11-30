@@ -35,6 +35,12 @@
     "output_e1": "",
     "historico": "C:/Users/o163300/OneDrive - Cargill Inc/Desktop/APP GLUCO/macro-controles-gluco-v2/data/Historico_Documentos_Controlados.xlsx",
     "pagados": "C:\\Users\\o163300\\OneDrive - Cargill Inc\\Desktop\\APP GLUCO\\macro-controles-gluco-v2\\data\\historico_pagados.xlsx",
-    "020_limpiar": "C:/Users/o163300/OneDrive - Cargill Inc/Desktop/APP GLUCO/macro-controles-gluco-v2/data/020_LIMPIO.xlsx"
+    "020_limpiar": "C:/Users/o163300/OneDrive - Cargill Inc/Desktop/APP GLUCO/macro-controles-gluco-v2/data/020_LIMPIO.xlsx",
+    "067_final": "C:/Users/octav/Downloads/067 Final.xlsx"
+  },
+  "mail": {
+    "para": "octasesana@gmail.com",
+    "cc": "",
+    "asunto": "Pagos Glucovil 01.12.2026"
   }
 }

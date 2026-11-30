@@ -524,13 +524,14 @@ PREGUNTAS = [
         "pregunta": "¿Cuáles son los pasos de Liberación?",
         "claves": "liberacion pasos proceso liberar pagos e1",
         "respuesta": (
-            "Tres pasos, como la macro de Liberación:\n"
+            "Cuatro pasos (los tres de la macro de Liberación y el mail de totales):\n"
             "1. Controlar pagos: con el 020 y el 067 bajados después de generar los netting en E1, la app busca el "
             "ID de cada propuesta y controla montos, documentos y estados.\n"
             "2. Revisar y liberar: revisás paquete por paquete, liberás a mano los que corresponda y generás el "
             "Output E1 para subir.\n"
             "3. Limpiar pagadas: con un 020 nuevo, lo que ya está liberado pasa del Histórico de controlados al de "
-            "pagados."
+            "pagados.\n"
+            "4. Totales a pagar: con el 067 final, la app suma transferencias y E-Cheq y arma el mail para tesorería."
         ),
         "pantalla": "liberacion",
         "relacionadas": ["lib_archivos", "lib_controles"],
@@ -679,7 +680,28 @@ PREGUNTAS = [
             "de pagados; en el registro quedan como LIBERADO."
         ),
         "pantalla": "liberacion_limpieza",
-        "relacionadas": ["lib_diferencias", "gen_backup"],
+        "relacionadas": ["lib_diferencias", "gen_backup", "lib_totales"],
+    },
+    {
+        "id": "lib_totales",
+        "proceso": "liberacion",
+        "pregunta": "¿Cómo armo el mail con los totales a pagar (067 final)?",
+        "claves": "totales a pagar mail correo outlook 067 final transferencias echeq e-cheq tesoreria pagos glucovil "
+                  "enviar destinatarios",
+        "respuesta": (
+            "Después de limpiar las pagadas, bajá el 067 de nuevo desde BI Launch Pad (con los pagos ya en A o P) y "
+            "guardalo en data/liberación con «final» en el nombre (por ejemplo 067_FINAL.xlsx). En «Totales a "
+            "pagar» la app:\n"
+            "• avisa si algún pago no está en A ni P (muestra el estado real, por ejemplo M = Anulado) y no lo suma;\n"
+            "• suma «Importe a Pagar Moneda Local» por transferencias y por E-Cheq (si solo hay transferencias, "
+            "avisa y el mail lleva solo ese total);\n"
+            "• con «Enviar por mail» guarda una copia del 067 con «Total Transferencias» y «Total E-Cheq» al pie y "
+            "abre Outlook con el mail «Pagos Glucovil dd/mm/aaaa» listo, con el adjunto y tu firma. Revisalo y "
+            "apretá Enviar.\n"
+            "Los destinatarios (Para y CC) y el asunto se configuran una vez en «Destinatarios…»."
+        ),
+        "pantalla": "liberacion_totales",
+        "relacionadas": ["lib_limpiar"],
     },
     {
         "id": "lib_pendientes",

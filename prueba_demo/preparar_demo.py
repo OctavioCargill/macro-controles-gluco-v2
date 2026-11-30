@@ -282,6 +282,26 @@ def generar(data, hoy):
         f067(2147200007, ESPERANZA, "K", 0.00, 6007), f067(2147200007, ESPERANZA, "T", 6100000.00, 6007),
         f067(2147200008, LITORAL, "K", 0.00, 6008), f067(2147200008, LITORAL, "T", 2700000.00, 6008),
     ], "067", pie=pie)
+
+    # 067 final: bajado después de liberar, para «Totales a pagar» (mail a tesorería). GRANOS DEL CENTRO quedó
+    # anulado (M) y no se suma; LA ESPERANZA cobra con E-Cheq.
+    def f067_final(id_, benef, letra, importe, x1, estado="A", echeq=False):
+        fila = dict(zip(enc_067, f067(id_, benef, letra, importe, x1)))
+        fila["Estado del X1"] = estado
+        if echeq:
+            fila["Instrumento del Pago"], fila["Nombre Instrumento del Pago"] = "Q", "Cheque Diferido E-Check"
+        else:
+            fila["Instrumento del Pago"], fila["Nombre Instrumento del Pago"] = "D", "Transferencias E1"
+        return [fila.get(c) for c in enc_067]
+    guardar(data / "067_FINAL_DEMO.xlsx", enc_067, [
+        f067_final(2147200001, LITORAL, "K", 23500000.00, 6001),
+        f067_final(2147200002, ALBERTO, "K", 6680000.00, 6002, estado="P"),
+        f067_final(2147200003, CENTRO, "K", 5150000.00, 6003, estado="M"),
+        f067_final(2147200004, OMBU, "K", 3500000.00, 6004),
+        f067_final(2147200006, NOGALES, "K", 2300000.00, 6006),
+        f067_final(2147200007, ESPERANZA, "K", 6100000.00, 6007, echeq=True),
+        f067_final(2147200008, LITORAL, "K", 2700000.00, 6008),
+    ], "067", pie=pie)
     return p24, p48
 
 

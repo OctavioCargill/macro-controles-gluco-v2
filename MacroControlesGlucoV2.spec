@@ -42,6 +42,8 @@ analysis = Analysis(
         "asistente",
         "tkinter",
         "pywin32",
+        "win32com.client",   # mail de totales a pagar por Outlook (liberacion/correo.py)
+        "pythoncom",
     ] + hidden_ocr,
     hookspath=[],
     hooksconfig={},

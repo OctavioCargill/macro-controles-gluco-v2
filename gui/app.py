@@ -47,6 +47,7 @@ from gui.pantalla_liberacion import (
     PantallaLiberacionLimpieza,
     PantallaLiberacionRevision,
 )
+from gui.pantalla_totales import PantallaLiberacionTotales
 
 # Jerarquía de pantallas: de quién cuelga cada una y cómo se llama en la ruta de navegación.
 PANTALLA_PADRE = {
@@ -65,6 +66,7 @@ PANTALLA_PADRE = {
     "liberacion_control": "liberacion",
     "liberacion_revision": "liberacion",
     "liberacion_limpieza": "liberacion",
+    "liberacion_totales": "liberacion",
     "asistente": "inicio",
 }
 TITULO_PANTALLA = {
@@ -83,6 +85,7 @@ TITULO_PANTALLA = {
     "liberacion_control": "Controlar pagos",
     "liberacion_revision": "Revisar y liberar",
     "liberacion_limpieza": "Limpiar pagadas",
+    "liberacion_totales": "Totales a pagar",
     "asistente": "Asistente",
 }
 
@@ -142,6 +145,7 @@ class App(ctk.CTk):
             "liberacion_control": PantallaLiberacionControl(self),
             "liberacion_revision": PantallaLiberacionRevision(self),
             "liberacion_limpieza": PantallaLiberacionLimpieza(self),
+            "liberacion_totales": PantallaLiberacionTotales(self),
             "asistente": PantallaAsistente(self),
             "metricas": PantallaMetricas(self),
             "busqueda": PantallaBusqueda(self),
