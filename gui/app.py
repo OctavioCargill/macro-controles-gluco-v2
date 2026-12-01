@@ -48,6 +48,7 @@ from gui.pantalla_liberacion import (
     PantallaLiberacionRevision,
 )
 from gui.pantalla_totales import PantallaLiberacionTotales
+from gui.pantalla_analitica import PantallaAhorro, PantallaCentroAuditoria, PantallaDashboard
 
 # Jerarquía de pantallas: de quién cuelga cada una y cómo se llama en la ruta de navegación.
 PANTALLA_PADRE = {
@@ -68,6 +69,9 @@ PANTALLA_PADRE = {
     "liberacion_limpieza": "liberacion",
     "liberacion_totales": "liberacion",
     "asistente": "inicio",
+    "centro_auditoria": "inicio",
+    "dashboard": "inicio",
+    "ahorro": "inicio",
 }
 TITULO_PANTALLA = {
     "inicio": "Menú principal",
@@ -87,6 +91,9 @@ TITULO_PANTALLA = {
     "liberacion_limpieza": "Limpiar pagadas",
     "liberacion_totales": "Totales a pagar",
     "asistente": "Asistente",
+    "centro_auditoria": "Centro de Auditoría",
+    "dashboard": "Dashboard Ejecutivo",
+    "ahorro": "Indicador de Ahorro Operacional",
 }
 
 ctk.set_appearance_mode("light")
@@ -152,6 +159,9 @@ class App(ctk.CTk):
             "carga": PantallaCargaDatos(self),
             "visualizacion": PantallaVisualizacion(self),
             "limpieza": PantallaLimpieza(self),
+            "centro_auditoria": PantallaCentroAuditoria(self),
+            "dashboard": PantallaDashboard(self),
+            "ahorro": PantallaAhorro(self),
         }
 
         self.footer = ctk.CTkLabel(
@@ -172,6 +182,7 @@ class App(ctk.CTk):
 
         self.protocol("WM_DELETE_WINDOW", self.cerrar_aplicacion)
         self.mostrar_pantalla("inicio")
+        self.after(60000, self._actualizar_analitica_periodicamente)
         # Carpeta compartida en la red: si no hay conexión, avisar antes de trabajar.
         self.after(600, lambda: revisar_carpeta_al_iniciar(self))
 
@@ -437,6 +448,18 @@ class App(ctk.CTk):
 
         if nombre == "limpieza" and self.df_procesado is not None:
             self.frames["limpieza"].cargar_documentos(self.df_procesado)
+
+        if nombre == "ahorro":
+            self.frames[nombre].al_mostrar()
+        elif nombre in ("centro_auditoria", "dashboard"):
+            self.frames[nombre].actualizar_datos()
+
+    def _actualizar_analitica_periodicamente(self):
+        pantalla = self._pantalla_actual
+        if pantalla in ("centro_auditoria", "dashboard", "ahorro"):
+            self.frames[pantalla].actualizar_datos()
+        if self.winfo_exists():
+            self.after(60000, self._actualizar_analitica_periodicamente)
 
     def proceso_actual(self):
         """Proceso (controlar, netting o liberacion) de la pantalla que se está viendo, o None."""

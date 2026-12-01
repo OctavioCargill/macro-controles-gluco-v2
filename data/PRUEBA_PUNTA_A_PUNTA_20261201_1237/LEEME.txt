@@ -1,0 +1,6 @@
+DATOS FICTICIOS PARA PRUEBA DE PUNTA A PUNTA. NO SON DATOS REALES.
+Generados: 01/12/2026. Proceso: 01/12/2026; pagos 24 hs: 02/12/2026; pagos 48 hs: 03/12/2026.
+CONTROL: control\044_DEMO.xlsx, 090_DEMO.xlsx, 077_DEMO.xlsx.
+LIBERACION: liberación\020_DEMO.xlsx, 020_LIMPIAR_DEMO.xlsx, 067_DEMO.xlsx, 067_FINAL_DEMO.xlsx.
+Hist?ricos ficticios: Historico_Documentos_Controlados.xlsx e historico_pagados.xlsx en esta carpeta.
+La app de prueba usa una copia aislada de estos datos; no cambies la ruta de datos de producci?n.

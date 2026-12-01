@@ -86,6 +86,24 @@ class MenuPrincipal(ctk.CTkFrame):
         for columna, tarjeta in enumerate((self.modulo_controlar, self.modulo_netting, self.modulo_liberacion)):
             tarjeta.grid(row=0, column=columna, sticky="ew", padx=(0 if columna == 0 else 8, 0 if columna == 2 else 8))
 
+        ctk.CTkLabel(
+            contenido, text="Gestión y seguimiento", font=T.SUBTITULO, text_color=T.TEXTO
+        ).pack(anchor="w", pady=(20, 8))
+        herramientas = ctk.CTkFrame(contenido, fg_color="transparent")
+        herramientas.pack(fill="x")
+        for columna in range(3):
+            herramientas.grid_columnconfigure(columna, weight=1, uniform="herramientas")
+        for columna, (texto, destino) in enumerate((
+            ("Centro de Auditoría", "centro_auditoria"),
+            ("Dashboard Ejecutivo", "dashboard"),
+            ("Indicador de Ahorro Operacional", "ahorro"),
+        )):
+            ctk.CTkButton(
+                herramientas, text=texto, command=lambda nombre=destino: self.master.mostrar_pantalla(nombre),
+                height=44, corner_radius=T.RADIO_BOTON, fg_color=T.SECUNDARIO,
+                hover_color=T.SECUNDARIO_HOVER, text_color=T.TEXTO_SOBRE_SECUNDARIO, font=T.ETIQUETA,
+            ).grid(row=0, column=columna, sticky="ew", padx=(0 if columna == 0 else 8, 0 if columna == 2 else 8))
+
         # --- Asistente
         asistente = ctk.CTkFrame(contenido, fg_color=T.SUPERFICIE, corner_radius=T.RADIO_PANEL, border_width=1,
                                  border_color=T.BORDE, cursor="hand2")

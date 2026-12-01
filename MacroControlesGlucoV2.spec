@@ -34,6 +34,8 @@ analysis = Analysis(
     hiddenimports=[
         "customtkinter",
         "pandas",
+        "matplotlib",
+        "matplotlib.backends.backend_tkagg",
         "openpyxl",
         "pyxlsb",
         "xlsxwriter",

@@ -20,6 +20,8 @@ from netting.servicio import (
     resumen_por_fecha_de_pago,
 )
 from services.auditoria import APP_DATA_PATH, buscar_reporte, resolver_ruta_recurso
+from services.auditoria_ejecuciones import ejecutar_con_auditoria, registrar_error_log
+from gui.precheck import mostrar_precheck
 
 logger = logging.getLogger(__name__)
 
@@ -360,6 +362,11 @@ class PantallaNettingCarga(ctk.CTkFrame):
         ):
             return
 
+        rutas_precheck = dict(self.rutas)
+        rutas_precheck["pagados"] = self.config.get("rutas", {}).get("pagados", "")
+        if not mostrar_precheck(self, "NETTING", rutas_precheck):
+            return
+
         self.config["rutas"].update(self.rutas)
         self.config["ultimo_numero_propuesta"] = numero
         self.config["bloquear_propuestos"] = bool(self.var_bloquear.get())
@@ -375,12 +382,20 @@ class PantallaNettingCarga(ctk.CTkFrame):
 
         def tarea():
             try:
-                resultado = ejecutar_netting(rutas, fecha, numero, config, progreso=lambda t: self._cola.put(("log", t)))
+                resultado = ejecutar_con_auditoria(
+                    "NETTING",
+                    lambda: ejecutar_netting(
+                        rutas, fecha, numero, config, progreso=lambda t: self._cola.put(("log", t))
+                    ),
+                )
                 self._cola.put(("ok", resultado))
             except ErrorDeCarga as exc:
+                logger.warning("Precondición o carga impidió armar Netting: %s", exc)
+                registrar_error_log(f"ERROR en NETTING: {exc}")
                 self._cola.put(("error", str(exc)))
             except Exception as exc:  # pragma: no cover - errores inesperados
                 logger.exception("Error armando propuestas de netting")
+                registrar_error_log(f"ERROR inesperado en NETTING: {type(exc).__name__}: {exc}")
                 self._cola.put(("error", f"Error inesperado: {exc}"))
 
         threading.Thread(target=tarea, daemon=True).start()

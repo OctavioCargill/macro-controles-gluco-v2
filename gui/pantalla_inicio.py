@@ -34,6 +34,8 @@ from services.auditoria import (
     validar_archivos_requeridos,
 )
 from services.procesar_control import ejecutar_control
+from services.auditoria_ejecuciones import ejecutar_con_auditoria, registrar_error_log
+from gui.precheck import mostrar_precheck
 
 from gui.pantalla_control import PantallaControl
 
@@ -696,6 +698,11 @@ class PantallaCargaDatos(ctk.CTkFrame):
             )
             return
 
+        if not mostrar_precheck(self, "CONTROL", {
+            "044": self.archivo_044, "090": self.archivo_090, "077": self.archivo_077,
+        }):
+            return
+
         self._set_procesando(True)
         self._agregar_log("Bases cargadas correctamente. Inicio de procesamiento de la macro.")
 
@@ -708,8 +715,15 @@ class PantallaCargaDatos(ctk.CTkFrame):
 
         def tarea():
             try:
-                self._resultado_hilo = ("ok", ejecutar_control(archivo_044, archivo_090))
+                self._resultado_hilo = (
+                    "ok",
+                    ejecutar_con_auditoria(
+                        "CONTROL", lambda: ejecutar_control(archivo_044, archivo_090)
+                    ),
+                )
             except Exception as exc:  # se reporta en el hilo principal
+                logging.getLogger(__name__).exception("Error ejecutando o auditando CONTROL")
+                registrar_error_log(f"ERROR en CONTROL: {type(exc).__name__}: {exc}")
                 self._resultado_hilo = ("error", exc)
 
         threading.Thread(target=tarea, daemon=True).start()

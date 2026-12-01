@@ -22,6 +22,8 @@ from liberacion.motor import (
 from liberacion.salida import NOMBRE_OUTPUT_E1
 from liberacion.servicio import ejecutar_control, generar_output_e1, liberacion_manual
 from services.auditoria import APP_DATA_PATH, buscar_reporte
+from services.auditoria_ejecuciones import ejecutar_con_auditoria, registrar_error_log
+from gui.precheck import mostrar_precheck
 
 logger = logging.getLogger(__name__)
 
@@ -418,6 +420,15 @@ class PantallaLiberacionControl(_ConTarea, ctk.CTkFrame):
         if getattr(self.master, "liberacion_resultado", None) is not None and not messagebox.askyesno(
                 "Volver a controlar", "Ya hay un control hecho en esta sesión. Se va a reemplazar. ¿Seguir?"):
             return
+        rutas_precheck = {
+            "propuestas": fuente.get("ruta"),
+            "020": self.rutas["020"],
+            "067": self.rutas["067"],
+            "Historico de Controlados": self.config.get("rutas", {}).get("historico"),
+            "Historico de Pagados": self.config.get("rutas", {}).get("pagados"),
+        }
+        if not mostrar_precheck(self, "LIBERACION", rutas_precheck):
+            return
         self.config["rutas"].update(self.rutas)
         try:
             guardar_config(self.config)
@@ -428,10 +439,15 @@ class PantallaLiberacionControl(_ConTarea, ctk.CTkFrame):
         origen = f"corrida {fuente['generado']}" if fuente["tipo"] == "registro" else Path(fuente["ruta"]).name
         self._agregar_log(f"Controlando {origen}, {fuente['ventana']} hs.")
         ruta_020, ruta_067, config = self.rutas["020"], self.rutas["067"], dict(self.config)
-        self._iniciar_tarea(lambda progreso: ejecutar_control(fuente, ruta_020, ruta_067, config, progreso),
+        self._iniciar_tarea(lambda progreso: ejecutar_con_auditoria(
+                                "LIBERACION",
+                                lambda: ejecutar_control(fuente, ruta_020, ruta_067, config, progreso),
+                            ),
                             self._terminar, self._fallar)
 
     def _fallar(self, mensaje):
+        logger.error("No se pudo completar el proceso de Liberación: %s", mensaje)
+        registrar_error_log(f"ERROR en LIBERACIÓN: {mensaje}")
         self._set_procesando(False)
         self.estado.configure(text=mensaje, text_color=T.ERROR)
         self._agregar_log(f"Error: {mensaje}")
