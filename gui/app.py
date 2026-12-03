@@ -1,7 +1,9 @@
+import logging
 import os
 import sys
 from datetime import datetime
 from pathlib import Path
+from tkinter import messagebox
 
 from services.auditoria import resolver_ruta_base
 
@@ -49,6 +51,8 @@ from gui.pantalla_liberacion import (
 )
 from gui.pantalla_totales import PantallaLiberacionTotales
 from gui.pantalla_analitica import PantallaAhorro, PantallaCentroAuditoria, PantallaDashboard
+from gui.pantalla_errores import PantallaErrores
+from services import errores
 
 # Jerarquía de pantallas: de quién cuelga cada una y cómo se llama en la ruta de navegación.
 PANTALLA_PADRE = {
@@ -72,6 +76,7 @@ PANTALLA_PADRE = {
     "centro_auditoria": "inicio",
     "dashboard": "inicio",
     "ahorro": "inicio",
+    "errores": "inicio",
 }
 TITULO_PANTALLA = {
     "inicio": "Menú principal",
@@ -94,6 +99,7 @@ TITULO_PANTALLA = {
     "centro_auditoria": "Centro de Auditoría",
     "dashboard": "Dashboard Ejecutivo",
     "ahorro": "Indicador de Ahorro Operacional",
+    "errores": "Errores e inconsistencias",
 }
 
 ctk.set_appearance_mode("light")
@@ -162,6 +168,7 @@ class App(ctk.CTk):
             "centro_auditoria": PantallaCentroAuditoria(self),
             "dashboard": PantallaDashboard(self),
             "ahorro": PantallaAhorro(self),
+            "errores": PantallaErrores(self),
         }
 
         self.footer = ctk.CTkLabel(
@@ -185,6 +192,27 @@ class App(ctk.CTk):
         self.after(60000, self._actualizar_analitica_periodicamente)
         # Carpeta compartida en la red: si no hay conexión, avisar antes de trabajar.
         self.after(600, lambda: revisar_carpeta_al_iniciar(self))
+
+    def report_callback_exception(self, tipo, valor, traza):
+        """Error inesperado en un botón o pantalla: se anota en «Errores e inconsistencias» y se avisa."""
+        logging.getLogger(__name__).error("Error inesperado en la interfaz", exc_info=(tipo, valor, traza))
+        pantalla = self._pantalla_actual or ""
+        if pantalla.startswith("netting"):
+            proceso = errores.NETTING
+        elif pantalla.startswith("liberacion"):
+            proceso = errores.LIBERACION
+        elif pantalla in ("controlar", "carga", "visualizacion", "limpieza", "busqueda", "metricas"):
+            proceso = errores.CONTROL
+        else:
+            proceso = errores.GENERAL
+        errores.anotar_en_segundo_plano([errores.Hallazgo(
+            proceso, TITULO_PANTALLA.get(pantalla, pantalla or "Aplicación"), errores.ERROR_APP,
+            f"{tipo.__name__}: {valor}")])
+        try:
+            messagebox.showerror("Error inesperado", f"Ocurrió un error inesperado:\n{tipo.__name__}: {valor}\n\n"
+                                 "Quedó anotado en «Errores e inconsistencias» del menú principal.")
+        except Exception:
+            pass
 
     def abrir_carpeta_datos(self):
         """Ventana para elegir la carpeta de datos compartida y traer los históricos de la macro."""
@@ -434,7 +462,8 @@ class App(ctk.CTk):
         self.frames[nombre].pack(fill="both", expand=True)
         self.frames[nombre].tkraise()
 
-        if nombre.startswith(("netting_", "liberacion_")) and hasattr(self.frames[nombre], "al_mostrar"):
+        if (nombre.startswith(("netting_", "liberacion_")) or nombre == "errores") and hasattr(
+                self.frames[nombre], "al_mostrar"):
             self.frames[nombre].al_mostrar()
 
         if nombre == "metricas" and hasattr(self.frames["metricas"], "actualizar_metricas"):

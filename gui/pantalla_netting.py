@@ -21,6 +21,7 @@ from netting.servicio import (
 )
 from services.auditoria import APP_DATA_PATH, buscar_reporte, resolver_ruta_recurso
 from services.auditoria_ejecuciones import ejecutar_con_auditoria, registrar_error_log
+from services import errores
 from gui.precheck import mostrar_precheck
 
 logger = logging.getLogger(__name__)
@@ -392,10 +393,12 @@ class PantallaNettingCarga(ctk.CTkFrame):
             except ErrorDeCarga as exc:
                 logger.warning("Precondición o carga impidió armar Netting: %s", exc)
                 registrar_error_log(f"ERROR en NETTING: {exc}")
+                errores.anotar([errores.de_excepcion(errores.NETTING, "Armado de propuestas", exc)])
                 self._cola.put(("error", str(exc)))
             except Exception as exc:  # pragma: no cover - errores inesperados
                 logger.exception("Error armando propuestas de netting")
                 registrar_error_log(f"ERROR inesperado en NETTING: {type(exc).__name__}: {exc}")
+                errores.anotar([errores.de_excepcion(errores.NETTING, "Armado de propuestas", exc)])
                 self._cola.put(("error", f"Error inesperado: {exc}"))
 
         threading.Thread(target=tarea, daemon=True).start()
@@ -424,6 +427,7 @@ class PantallaNettingCarga(ctk.CTkFrame):
         self._set_procesando(False)
         self.master.netting_resultado = resultado
         self.master.netting_salida = None
+        errores.anotar_en_segundo_plano(errores.de_netting(resultado))
         e = resultado.estadisticas
         for aviso in resultado.avisos.info:
             self._agregar_log(aviso)

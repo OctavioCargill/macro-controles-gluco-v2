@@ -13,6 +13,7 @@ import customtkinter as ctk
 import pandas as pd
 
 from gui import tema as T
+from services import errores
 from services.auditoria import APP_CONFIG_PATH
 from validacion import normalizar as N
 from validacion.comparador import (
@@ -224,6 +225,7 @@ class ValidacionDetalleMixin:
             messagebox.showwarning("Validar", error)
             return
         self._validaciones.setdefault(numero_doc, {})[origen] = resultado
+        errores.anotar_en_segundo_plano(errores.de_validacion(numero_doc, resultado))
         if self._doc_detalle == numero_doc:
             self._pintar_validacion(numero_doc)
 

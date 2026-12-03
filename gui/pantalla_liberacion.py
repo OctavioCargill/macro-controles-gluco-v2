@@ -23,6 +23,7 @@ from liberacion.salida import NOMBRE_OUTPUT_E1
 from liberacion.servicio import ejecutar_control, generar_output_e1, liberacion_manual
 from services.auditoria import APP_DATA_PATH, buscar_reporte
 from services.auditoria_ejecuciones import ejecutar_con_auditoria, registrar_error_log
+from services import errores
 from gui.precheck import mostrar_precheck
 
 logger = logging.getLogger(__name__)
@@ -99,6 +100,8 @@ def _texto_ruta(etiqueta, ruta, ayuda_vacia="Sin elegir"):
 class _ConTarea:
     """Corre una función en un hilo y trae los mensajes a la interfaz por una cola."""
 
+    ETAPA_ERRORES = "Liberación"          # cada pantalla pone la suya (registro de errores)
+
     def _iniciar_tarea(self, funcion, al_terminar, al_fallar):
         self._cola = queue.Queue()
 
@@ -106,9 +109,11 @@ class _ConTarea:
             try:
                 self._cola.put(("ok", funcion(lambda t: self._cola.put(("log", t)))))
             except (cargas.ErrorDeCarga, ValueError, PermissionError) as exc:
+                errores.anotar([errores.de_excepcion(errores.LIBERACION, self.ETAPA_ERRORES, exc)])
                 self._cola.put(("error", str(exc)))
             except Exception as exc:  # pragma: no cover - errores inesperados
                 logger.exception("Error en Liberación")
+                errores.anotar([errores.de_excepcion(errores.LIBERACION, self.ETAPA_ERRORES, exc)])
                 self._cola.put(("error", f"Error inesperado: {exc}"))
 
         threading.Thread(target=tarea, daemon=True).start()
@@ -221,6 +226,7 @@ class MenuLiberacion(ctk.CTkFrame):
 # ====================================================================== controlar pagos
 
 class PantallaLiberacionControl(_ConTarea, ctk.CTkFrame):
+    ETAPA_ERRORES = "Control de pagos"
 
     def __init__(self, master):
         super().__init__(master)
@@ -457,6 +463,7 @@ class PantallaLiberacionControl(_ConTarea, ctk.CTkFrame):
         self._set_procesando(False)
         self.master.liberacion_resultado = resultado
         self.master.liberacion_output = None
+        errores.anotar_en_segundo_plano(errores.de_liberacion(resultado))
         for aviso in resultado.avisos.revisar:
             self._agregar_log(f"REVISAR: {aviso}")
         e = resultado.estadisticas()
@@ -844,6 +851,7 @@ class PantallaLiberacionRevision(ctk.CTkFrame):
 # ====================================================================== limpiar pagadas
 
 class PantallaLiberacionLimpieza(_ConTarea, ctk.CTkFrame):
+    ETAPA_ERRORES = "Limpiar pagadas"
     """Botón LIMPIAR LIQUIDACIONES PAGADAS: primero una vista previa, después se confirma."""
 
     def __init__(self, master):
@@ -1032,6 +1040,7 @@ class PantallaLiberacionLimpieza(_ConTarea, ctk.CTkFrame):
     def _terminar(self, resultado, simular):
         self._set_procesando(False)
         self._ultimo = resultado
+        errores.anotar_en_segundo_plano(errores.de_limpieza(resultado, self.rutas.get("020_limpiar", "")))
         texto = (f"{len(resultado.documentos)} documentos ({resultado.filas_movidas} filas) "
                  f"{'para mover' if simular else 'movidos'}  ·  {len(resultado.pendientes)} pendientes de pago  ·  "
                  f"{len(resultado.no_encontrados)} no están en el histórico")

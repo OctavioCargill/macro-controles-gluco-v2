@@ -16,6 +16,7 @@ from liberacion.totales import (
     ECHEQ, ESTADOS_PAGABLES, TRANSFERENCIA, asunto_mail, cargar_067_final, cuerpo_mail, generar_excel,
     nombre_archivo_salida, proximo_dia_habil,
 )
+from services import errores
 from services.auditoria import APP_DATA_PATH, CARPETAS_REPORTES, buscar_reporte
 
 logger = logging.getLogger(__name__)
@@ -87,6 +88,8 @@ class VentanaDestinatarios(ctk.CTkToplevel):
 
 class PantallaLiberacionTotales(_ConTarea, ctk.CTkFrame):
     """Carga el 067 final, controla estados A/P, suma por tipo de pago y arma el mail para tesorería."""
+
+    ETAPA_ERRORES = "Totales a pagar"
 
     def __init__(self, master):
         super().__init__(master)
@@ -250,6 +253,7 @@ class PantallaLiberacionTotales(_ConTarea, ctk.CTkFrame):
     def _terminar(self, totales):
         self._set_procesando(False)
         self.totales = totales
+        errores.anotar_en_segundo_plano(errores.de_totales(totales, self.config.get("estados", {})))
         self._pintar()
         transf, echeq = totales.de_tipo(TRANSFERENCIA), totales.de_tipo(ECHEQ)
         texto = (f"{len(totales.pagos)} renglones  ·  transferencias {_moneda(totales.total(TRANSFERENCIA))} "
@@ -381,6 +385,9 @@ class PantallaLiberacionTotales(_ConTarea, ctk.CTkFrame):
             return
         except Exception as exc:
             logger.exception("No se pudo generar el Excel del 067 final")
+            errores.anotar_en_segundo_plano([errores.de_mensaje(
+                errores.LIBERACION, "Totales a pagar", f"No se pudo generar el Excel con los totales: {exc}",
+                tipo=errores.ERROR_APP, archivo=totales.archivo)])
             messagebox.showerror("Enviar por mail", f"No se pudo generar el Excel con los totales:\n{exc}")
             return
         self._agregar_log(f"Excel con totales: {salida}")
@@ -391,6 +398,9 @@ class PantallaLiberacionTotales(_ConTarea, ctk.CTkFrame):
                                         Path(salida).parent)
         except Exception as exc:
             logger.exception("No se pudo abrir el mail")
+            errores.anotar_en_segundo_plano([errores.de_mensaje(
+                errores.LIBERACION, "Totales a pagar", f"No se pudo abrir el mail en Outlook: {exc}",
+                tipo=errores.ERROR_APP)])
             messagebox.showerror("Enviar por mail", f"No se pudo abrir el mail:\n{exc}\n\nEl Excel quedó en:\n{salida}")
             return
         if abierto == "outlook":

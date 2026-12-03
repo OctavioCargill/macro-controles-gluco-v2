@@ -25,6 +25,9 @@ data/*.xlsb
 data/*.csv
 data/control/
 data/liberación/
+# Registro de errores e inconsistencias (datos reales, uno por PC)
+data/registro_errores/
+config/errores_sin_guardar.jsonl
 ~$*.xlsx
 ~$*.xlsm
 ~$*.xlsb

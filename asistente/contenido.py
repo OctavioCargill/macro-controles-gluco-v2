@@ -151,6 +151,27 @@ PREGUNTAS = [
         ),
     },
     {
+        "id": "gen_errores",
+        "proceso": "general",
+        "pregunta": "¿Dónde veo los errores e inconsistencias que encontró la app?",
+        "claves": "errores inconsistencias trackeo seguimiento registro problemas pendientes resuelto reabrir "
+                  "control manual diferencias reportes fallas",
+        "respuesta": (
+            "En el menú principal, «Errores e inconsistencias» (entre paréntesis, cuántos hay pendientes). La app anota "
+            "sola lo que encuentra:\n"
+            "• Controlar: liquidaciones que quedan en control manual (sin match 090, revisar, ya pagado, beneficiario, "
+            "cesión) y datos distintos a la captura de la Power App o a la factura.\n"
+            "• Netting: avisos «REVISAR» del armado de propuestas.\n"
+            "• Liberación: paquetes MANUAL o NO SE ENCONTRO, documentos del 020 fuera de A/P al limpiar y pagos del "
+            "067 final que no se suman.\n"
+            "• Reportes: archivos que faltan, con columnas que no están o que no se pueden abrir, y errores de la app.\n"
+            "Cada uno se anota una vez por día aunque corras el proceso varias veces. Elegí uno o varios, escribí qué "
+            "se hizo y «Marcar resuelto»; se puede reabrir. Se comparte entre las PC que usan la misma carpeta de datos "
+            "y se exporta a Excel."
+        ),
+        "pantalla": "errores",
+    },
+    {
         "id": "gen_migrar",
         "proceso": "general",
         "pregunta": "¿Cómo paso los históricos de la macro (.xlsb) a la app?",

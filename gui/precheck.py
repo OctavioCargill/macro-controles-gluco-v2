@@ -6,6 +6,7 @@ import customtkinter as ctk
 
 from gui import tema as T
 from precheck import hay_errores_criticos, validar_precheck
+from services import errores
 from services.auditoria_ejecuciones import registrar_error_log
 
 def mostrar_precheck(parent, modulo, rutas):
@@ -17,6 +18,7 @@ def mostrar_precheck(parent, modulo, rutas):
             for fila in filas if fila["estado"] == "ERROR"
         )
         registrar_error_log(f"Precheck bloqueó {str(modulo).upper()}: {detalle_log}")
+        errores.anotar_en_segundo_plano(errores.de_precheck(modulo, filas))
     ventana = ctk.CTkToplevel(parent)
     ventana.title("Precheck de ejecución")
     ventana.configure(fg_color=T.FONDO)

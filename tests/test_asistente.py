@@ -7,7 +7,7 @@ from asistente.contenido import PREGUNTAS, PROCESOS
 
 PANTALLAS = {"inicio", "controlar", "netting", "liberacion", "carga", "visualizacion", "limpieza", "busqueda",
              "metricas", "netting_carga", "netting_revision", "netting_salida", "liberacion_control",
-             "liberacion_revision", "liberacion_limpieza", "liberacion_totales"}
+             "liberacion_revision", "liberacion_limpieza", "liberacion_totales", "errores"}
 
 
 def test_contenido_consistente():

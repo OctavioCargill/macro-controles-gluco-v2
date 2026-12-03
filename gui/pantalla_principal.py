@@ -4,6 +4,7 @@ import customtkinter as ctk
 
 from gui import tema as T
 from gui.pantalla_inicio import TarjetaPaso
+from services import errores
 from services.auditoria import APP_DATA_COMPARTIDA, APP_DATA_PATH, APP_LOGO_PATH, APP_NAME, APP_VERSION
 
 
@@ -91,18 +92,24 @@ class MenuPrincipal(ctk.CTkFrame):
         ).pack(anchor="w", pady=(20, 8))
         herramientas = ctk.CTkFrame(contenido, fg_color="transparent")
         herramientas.pack(fill="x")
-        for columna in range(3):
-            herramientas.grid_columnconfigure(columna, weight=1, uniform="herramientas")
-        for columna, (texto, destino) in enumerate((
+        botones = (
+            ("Errores e inconsistencias", "errores"),
             ("Centro de Auditoría", "centro_auditoria"),
             ("Dashboard Ejecutivo", "dashboard"),
             ("Indicador de Ahorro Operacional", "ahorro"),
-        )):
-            ctk.CTkButton(
+        )
+        for columna in range(len(botones)):
+            herramientas.grid_columnconfigure(columna, weight=1, uniform="herramientas")
+        for columna, (texto, destino) in enumerate(botones):
+            boton = ctk.CTkButton(
                 herramientas, text=texto, command=lambda nombre=destino: self.master.mostrar_pantalla(nombre),
                 height=44, corner_radius=T.RADIO_BOTON, fg_color=T.SECUNDARIO,
                 hover_color=T.SECUNDARIO_HOVER, text_color=T.TEXTO_SOBRE_SECUNDARIO, font=T.ETIQUETA,
-            ).grid(row=0, column=columna, sticky="ew", padx=(0 if columna == 0 else 8, 0 if columna == 2 else 8))
+            )
+            boton.grid(row=0, column=columna, sticky="ew",
+                       padx=(0 if columna == 0 else 6, 0 if columna == len(botones) - 1 else 6))
+            if destino == "errores":
+                self.btn_errores = boton
 
         # --- Asistente
         asistente = ctk.CTkFrame(contenido, fg_color=T.SUPERFICIE, corner_radius=T.RADIO_PANEL, border_width=1,
@@ -147,7 +154,20 @@ class MenuPrincipal(ctk.CTkFrame):
 
         self.actualizar_estado()
 
+    def actualizar_errores(self):
+        """Botón «Errores e inconsistencias»: muestra cuántos hay pendientes (de todas las PC)."""
+        pendientes = errores.cantidad_pendientes()
+        if pendientes:
+            self.btn_errores.configure(text=f"⚠  Errores e inconsistencias ({pendientes})", fg_color=T.AVISO_FONDO,
+                                       text_color=T.AVISO, hover_color=T.SUPERFICIE_ELEVADA)
+        else:
+            self.btn_errores.configure(text="Errores e inconsistencias", fg_color=T.SECUNDARIO,
+                                       text_color=T.TEXTO_SOBRE_SECUNDARIO, hover_color=T.SECUNDARIO_HOVER)
+
     def actualizar_estado(self):
+        self.actualizar_errores()
+        # lo detectado recién se guarda en segundo plano: se vuelve a contar en un rato
+        self.after(2500, lambda: self.winfo_ismapped() and self.actualizar_errores())
         liberacion = getattr(self.master, "liberacion_resultado", None)
         if liberacion is None:
             self.modulo_liberacion.mostrar(

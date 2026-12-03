@@ -35,6 +35,7 @@ from services.auditoria import (
 )
 from services.procesar_control import ejecutar_control
 from services.auditoria_ejecuciones import ejecutar_con_auditoria, registrar_error_log
+from services import errores
 from gui.precheck import mostrar_precheck
 
 from gui.pantalla_control import PantallaControl
@@ -550,6 +551,17 @@ class PantallaCargaDatos(ctk.CTkFrame):
         messagebox.showwarning(titulo, mensaje)
 
     def _mostrar_error(self, titulo, mensaje, exc=None):
+        # Registro de errores: lo que impide procesar es un problema de reportes/archivos, salvo un error
+        # inesperado de la app; las pruebas de integridad que no cierran son una inconsistencia.
+        if titulo == "Pruebas de Integridad":
+            tipo = errores.INCONSISTENCIA
+        elif titulo == "Error en la macro":
+            tipo = errores.ERROR_APP
+        else:
+            tipo = errores.REPORTE
+        errores.anotar_en_segundo_plano([errores.de_mensaje(
+            errores.CONTROL, "Carga y procesamiento", f"{titulo}: {mensaje.splitlines()[0] if mensaje else ''}"
+            + (f" ({type(exc).__name__}: {exc})" if exc is not None and str(exc) not in mensaje else ""), tipo=tipo)])
         self.estado.configure(text=mensaje, text_color=T.ERROR)
         self._agregar_log(f"Error: {titulo} - {mensaje}")
         if exc is not None:
@@ -789,6 +801,7 @@ class PantallaCargaDatos(ctk.CTkFrame):
                 raise TypeError("La macro no devolvió un DataFrame válido para continuar.")
 
             self.master.df_procesado = df
+            errores.anotar_en_segundo_plano(errores.de_control(df))
             self.master.ultima_ejecucion = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             self.master.resumen = dict(resumen)
             self.master.resumen["ultima_ejecucion"] = self.master.ultima_ejecucion
