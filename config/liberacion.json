@@ -29,18 +29,18 @@
     "QJ"
   ],
   "rutas": {
-    "020": "C:/Users/o163300/OneDrive - Cargill Inc/Desktop/APP GLUCO/macro-controles-gluco-v2/data/020.xlsx",
-    "067": "C:/Users/o163300/OneDrive - Cargill Inc/Desktop/APP GLUCO/macro-controles-gluco-v2/data/067.xlsx",
-    "propuestas": "",
+    "020": "C:\\Users\\O163300\\OneDrive - Cargill Inc\\Desktop\\APP GLUCO\\macro-controles-gluco-v2\\data\\liberación\\020.xlsx",
+    "067": "C:\\Users\\O163300\\OneDrive - Cargill Inc\\Desktop\\APP GLUCO\\macro-controles-gluco-v2\\data\\liberación\\067.xlsx",
+    "propuestas": "C:/Users/O163300/OneDrive - Cargill Inc/Desktop/APP GLUCO/macro-controles-gluco-v2/data/Propuestas_Netting.xlsb",
     "output_e1": "",
     "historico": "C:/Users/o163300/OneDrive - Cargill Inc/Desktop/APP GLUCO/macro-controles-gluco-v2/data/Historico_Documentos_Controlados.xlsx",
     "pagados": "C:\\Users\\o163300\\OneDrive - Cargill Inc\\Desktop\\APP GLUCO\\macro-controles-gluco-v2\\data\\historico_pagados.xlsx",
-    "020_limpiar": "C:\\Users\\O163300\\OneDrive - Cargill Inc\\Desktop\\APP GLUCO\\macro-controles-gluco-v2\\data\\liberación\\020_LIMPIAR_PRUEBA.xlsx",
-    "067_final": "C:/Users/O163300/Downloads/067_FINAL.xlsx"
+    "020_limpiar": "C:\\Users\\O163300\\OneDrive - Cargill Inc\\Desktop\\APP GLUCO\\macro-controles-gluco-v2\\data\\liberación\\020_LIMPIAR.xlsx",
+    "067_final": "C:/Users/O163300/OneDrive - Cargill Inc/Desktop/APP GLUCO/macro-controles-gluco-v2/data/liberación/067_FINAL.xlsx"
   },
   "mail": {
     "para": "octasesana@gmail.com",
     "cc": "",
-    "asunto": "Pagos Glucovil 01.12.2026"
+    "asunto": "Pagos Glucovil 03.12.2026"
   }
 }

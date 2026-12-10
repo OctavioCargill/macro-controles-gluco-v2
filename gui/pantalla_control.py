@@ -6,7 +6,7 @@ from tkinter import ttk
 import customtkinter as ctk
 
 from gui import tema as T
-from gui.validacion_detalle import ValidacionDetalleMixin
+from gui.validacion_detalle import ValidacionDetalleMixin, construir_registros_retenciones_percepciones
 import pandas as pd
 
 from processors.clasificador import (
@@ -272,6 +272,44 @@ class PantallaControl(ValidacionDetalleMixin, ctk.CTkFrame):
             font=T.BOTON
         )
         self.btn_marcar.pack(side="left", padx=8)
+
+        self.btn_validar_lote = ctk.CTkButton(
+            self.frame_acciones,
+            text="Validar en lote",
+            command=self._menu_validacion_lote,
+            width=190,
+            height=T.ALTO_BOTON,
+            corner_radius=T.RADIO_BOTON,
+            fg_color=T.SECUNDARIO,
+            hover_color=T.SECUNDARIO_HOVER,
+            text_color=T.TEXTO_SOBRE_SECUNDARIO,
+            font=T.BOTON,
+            state="disabled",
+        )
+        self.btn_validar_lote.pack(side="left", padx=8)
+
+    def _menu_validacion_lote(self):
+        menu = tk.Menu(self, tearoff=0)
+        menu.add_command(
+            label="Usar carpeta data/validacion",
+            command=lambda: self._abrir_lote(False),
+        )
+        menu.add_command(
+            label="Agregar archivos…",
+            command=lambda: self._abrir_lote(True),
+        )
+        try:
+            menu.tk_popup(
+                self.btn_validar_lote.winfo_rootx(),
+                self.btn_validar_lote.winfo_rooty() + self.btn_validar_lote.winfo_height(),
+            )
+        finally:
+            menu.grab_release()
+
+    def _abrir_lote(self, agregar_archivos):
+        from gui.validacion_lote import abrir_validacion_lote
+
+        abrir_validacion_lote(self, agregar_archivos=agregar_archivos)
 
     def _aplicar_estilo_tabla(self):
 
@@ -667,126 +705,6 @@ class PantallaControl(ValidacionDetalleMixin, ctk.CTkFrame):
                 widget.bind("<Enter>", lambda _e, t=tarjeta, c=copiable: self._hover_tarjeta(t, True, c))
                 widget.bind("<Leave>", lambda _e, t=tarjeta, c=copiable: self._hover_tarjeta(t, False, c))
 
-        def obtener_columna_flexible(fila, columnas):
-            for columna in columnas:
-                if columna in fila.index:
-                    valor = fila.get(columna)
-                    if pd.notna(valor):
-                        return str(valor)
-            return ""
-
-        def limpiar_texto(valor):
-            if pd.isna(valor):
-                return ""
-            texto = str(valor).strip()
-            texto = re.sub(r"\s+", " ", texto)
-            return texto
-
-        def armar_descripcion_tax(fila):
-            producto = limpiar_texto(fila.get("Producto", ""))
-            descripcion = limpiar_texto(
-                fila.get("Descripcion de Producto", fila.get("Descripcion del Producto", ""))
-            )
-            concepto = limpiar_texto(fila.get("Concepto", ""))
-            descripcion_base = " ".join(part for part in [descripcion, concepto] if part)
-
-            if descripcion_base:
-                texto = descripcion_base
-            elif producto:
-                texto = producto
-            else:
-                texto = "Sin descripción disponible"
-
-            if re.search(r"(?i)(AJUA|AJU|RIB|PIB|IIBB|IVA)", producto):
-                if "RIB" in producto.upper() or "IIBB" in producto.upper() or "IBB" in producto.upper():
-                    texto = descripcion_base or concepto or "Retención " + producto
-                elif "PIB" in producto.upper() or "IVA" in producto.upper():
-                    texto = descripcion_base or concepto or "Percepción " + producto
-
-            return texto
-
-        def detectar_tipo_tax(texto):
-            t = texto.upper()
-            if "RIB" in t or "IIBB" in t or "IBB" in t:
-                return "Retención"
-            if "PIB" in t or "IVA" in t:
-                return "Percepción"
-            return "Retención / Percepción"
-
-        def construir_registros_retenciones_percepciones(df):
-            registros = []
-            columnas_base = [
-                "Base Imponible",
-                "Base imponible",
-                "Base de cálculo",
-                "Base de calculo",
-                "Base",
-                "Imponible",
-                "Importe imponible",
-                "Base Imponible Fiscal",
-                "Base cálculos"
-            ]
-            columnas_aliquota = [
-                "Alícuota",
-                "Aliquota",
-                "Alicuota",
-                "Tasa",
-                "Porcentaje",
-                "Aliquota %",
-                "Alícuota %",
-                "Porcentaje de retencion",
-                "Porcentaje de percepcion"
-            ]
-
-            for _, fila in df.iterrows():
-                producto = limpiar_texto(fila.get("Producto", ""))
-                descripcion = limpiar_texto(
-                    fila.get("Descripcion de Producto", fila.get("Descripcion del Producto", ""))
-                )
-                concepto = limpiar_texto(fila.get("Concepto", ""))
-                texto_producto = " ".join(part for part in [producto, descripcion, concepto] if part)
-
-                if not texto_producto:
-                    continue
-
-                hay_retencion = any(patron in texto_producto.upper() for patron in ("RIB", "IIBB", "IBB", "RETENCION"))
-                hay_percepcion = any(patron in texto_producto.upper() for patron in ("PIB", "IVA", "PERCEPCION"))
-
-                if not hay_retencion and not hay_percepcion:
-                    continue
-
-                tipo = "Retención" if hay_retencion else "Percepción"
-                concepto_final = armar_descripcion_tax(fila)
-                base = obtener_columna_flexible(fila, columnas_base)
-                aliquota = obtener_columna_flexible(fila, columnas_aliquota)
-                importe = fila.get("Importe Fiscal")
-                importe_formateado = formatear_importe(importe)
-                codigo = producto or "-"
-
-                registros.append({
-                    "Tipo": tipo,
-                    "Concepto": concepto_final,
-                    "Base de cálculo": base or "-",
-                    "Alícuota (%)": aliquota or "-",
-                    "Importe": importe_formateado,
-                    "Código": codigo,
-                    "_key": (
-                        tipo,
-                        concepto_final,
-                        base,
-                        aliquota,
-                        str(importe),
-                        codigo
-                    )
-                })
-
-            if not registros:
-                return []
-
-            df_registros = pd.DataFrame(registros)
-            df_registros = df_registros.drop_duplicates(subset=["_key"]).copy()
-            return df_registros.drop(columns=["_key"]).to_dict("records")
-
         registros_tax = construir_registros_retenciones_percepciones(detalle)
         self._armar_campos(numero_doc, primer_fila, registros_tax)
         self._crear_panel_resultados(contenido, numero_doc)
@@ -1082,6 +1000,9 @@ class PantallaControl(ValidacionDetalleMixin, ctk.CTkFrame):
         self.combo_tipo.set("TODOS")
         self.mostrar_estado("Datos cargados correctamente y listos para visualizar.", T.OK)
         self.aplicar_filtros("Todas", "TODOS")
+        self.btn_validar_lote.configure(
+            state="normal" if "Numero Doc" in self.df_original.columns and not self.df_original.empty else "disabled"
+        )
 
     def cargar_tabla(self, df):
 

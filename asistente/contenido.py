@@ -300,6 +300,26 @@ PREGUNTAS = [
         "pantalla": "visualizacion",
     },
     {
+        "id": "ctl_validar_lote",
+        "proceso": "controlar",
+        "pregunta": "¿Cómo valido varias liquidaciones en lote?",
+        "claves": "validar lote carpeta capturas facturas varias archivos COE asignar",
+        "respuesta": (
+            "Después de procesar los reportes, filtrá la lista por fecha y/o tipo. Al tocar «Validar en lote», "
+            "elegí una o varias de las liquidaciones visibles (Ctrl/Shift) o comparalas todas:\n"
+            "• «Usar carpeta data/validacion» procesa las capturas PNG/JPG y facturas PDF que ya estén en esa carpeta "
+            "compartida.\n"
+            "• «Agregar archivos…» copia los archivos elegidos a esa carpeta y los procesa.\n"
+            "La app intenta asignarlos por COE, luego por el COE del nombre y por último por Nro. Doc. Interno. "
+            "Si no encuentra la liquidación, elegila en «Sin asignar». Si hay dos archivos del mismo tipo para una "
+            "liquidación, conserva el más nuevo y avisa. El resumen muestra los estados y con doble clic abre el "
+            "detalle; podés cambiar el «Margen ± %» allí como siempre. El texto leído se guarda en «.indice.json» "
+            "dentro de esa carpeta compartida para evitar repetir el OCR."
+        ),
+        "pantalla": "visualizacion",
+        "relacionadas": ["ctl_validar_captura", "ctl_validar_factura"],
+    },
+    {
         "id": "ctl_validar_captura",
         "proceso": "controlar",
         "pregunta": "¿Cómo valido una liquidación con una captura de la Power App?",

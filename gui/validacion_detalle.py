@@ -5,6 +5,7 @@ Se usa como mixin de PantallaControl: agrega la barra «Validar con la Power App
 """
 
 import json
+import re
 import threading
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -60,6 +61,89 @@ def _valor(fila, columnas):
     return ""
 
 
+def _formatear_importe(valor):
+    try:
+        numero = float(valor)
+    except (TypeError, ValueError):
+        return "$ 0,00"
+    texto = f"{abs(numero):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return ("-" if numero < 0 else "") + "$ " + texto
+
+
+def construir_registros_retenciones_percepciones(df):
+    def obtener_columna(fila, columnas):
+        for columna in columnas:
+            if columna in fila.index and pd.notna(fila.get(columna)):
+                return str(fila.get(columna))
+        return ""
+
+    def limpiar_texto(valor):
+        if pd.isna(valor):
+            return ""
+        return re.sub(r"\s+", " ", str(valor).strip())
+
+    def descripcion(fila):
+        producto = limpiar_texto(fila.get("Producto", ""))
+        descripcion_producto = limpiar_texto(
+            fila.get("Descripcion de Producto", fila.get("Descripcion del Producto", ""))
+        )
+        concepto = limpiar_texto(fila.get("Concepto", ""))
+        descripcion_base = " ".join(part for part in (descripcion_producto, concepto) if part)
+        if descripcion_base:
+            texto = descripcion_base
+        elif producto:
+            texto = producto
+        else:
+            texto = "Sin descripción disponible"
+        if re.search(r"(?i)(AJUA|AJU|RIB|PIB|IIBB|IVA)", producto):
+            if any(codigo in producto.upper() for codigo in ("RIB", "IIBB", "IBB")):
+                texto = descripcion_base or concepto or "Retención " + producto
+            elif any(codigo in producto.upper() for codigo in ("PIB", "IVA")):
+                texto = descripcion_base or concepto or "Percepción " + producto
+        return texto
+
+    columnas_base = (
+        "Base Imponible", "Base imponible", "Base de cálculo", "Base de calculo", "Base", "Imponible",
+        "Importe imponible", "Base Imponible Fiscal", "Base cálculos",
+    )
+    columnas_alicuota = (
+        "Alícuota", "Aliquota", "Alicuota", "Tasa", "Porcentaje", "Aliquota %", "Alícuota %",
+        "Porcentaje de retencion", "Porcentaje de percepcion",
+    )
+    registros = []
+    for _, fila in df.iterrows():
+        producto = limpiar_texto(fila.get("Producto", ""))
+        descripcion_producto = limpiar_texto(
+            fila.get("Descripcion de Producto", fila.get("Descripcion del Producto", ""))
+        )
+        concepto = limpiar_texto(fila.get("Concepto", ""))
+        texto_producto = " ".join(part for part in (producto, descripcion_producto, concepto) if part)
+        if not texto_producto:
+            continue
+        mayusculas = texto_producto.upper()
+        hay_retencion = any(patron in mayusculas for patron in ("RIB", "IIBB", "IBB", "RETENCION"))
+        hay_percepcion = any(patron in mayusculas for patron in ("PIB", "IVA", "PERCEPCION"))
+        if not hay_retencion and not hay_percepcion:
+            continue
+        tipo = "Retención" if hay_retencion else "Percepción"
+        base = obtener_columna(fila, columnas_base)
+        alicuota = obtener_columna(fila, columnas_alicuota)
+        importe = fila.get("Importe Fiscal")
+        codigo = producto or "-"
+        registros.append({
+            "Tipo": tipo,
+            "Concepto": descripcion(fila),
+            "Base de cálculo": base or "-",
+            "Alícuota (%)": alicuota or "-",
+            "Importe": _formatear_importe(importe),
+            "Código": codigo,
+            "_key": (tipo, descripcion(fila), base, alicuota, str(importe), codigo),
+        })
+    if not registros:
+        return []
+    return pd.DataFrame(registros).drop_duplicates(subset=["_key"]).drop(columns=["_key"]).to_dict("records")
+
+
 class ValidacionDetalleMixin:
 
     # ------------------------------------------------------------------ preparación
@@ -71,7 +155,7 @@ class ValidacionDetalleMixin:
         self.winfo_toplevel().bind("<Control-v>", self._pegar_captura_atajo, add="+")
         self.winfo_toplevel().bind("<Control-V>", self._pegar_captura_atajo, add="+")
 
-    def _armar_campos(self, numero_doc, primer_fila, registros_tax):
+    def _armar_campos(self, numero_doc, primer_fila, registros_tax, tarjetas=None):
         """Qué se compara: los datos de las tarjetas del detalle, con otras formas válidas de cada uno."""
         alternativas = {
             "Tipo liquidación": [_valor(primer_fila, ["Tip Liquidacion"]), _valor(primer_fila, ["Descripcion de la liquidacion"])],
@@ -81,8 +165,9 @@ class ValidacionDetalleMixin:
             "Vendedor": [_valor(primer_fila, ["Nombre Vendedor"]), _valor(primer_fila, ["Vendedor"])],
             "Corredor": [_valor(primer_fila, ["Nombre Corredor"]), _valor(primer_fila, ["Corredor"])],
         }
+        tarjetas = getattr(self, "_tarjetas_detalle", []) if tarjetas is None else tarjetas
         todos = [campo(t["titulo"], t["valor"], alternativas=alternativas.get(t["titulo"], ()))
-                 for t in getattr(self, "_tarjetas_detalle", []) if t["titulo"] != "ID solicitado"]
+                 for t in tarjetas if t["titulo"] != "ID solicitado"]
         impuestos = []
         for registro in registros_tax:
             impuesto = campo(f"{registro['Tipo']}: {registro['Concepto']}", registro["Importe"], tipo="importe")
@@ -100,6 +185,31 @@ class ValidacionDetalleMixin:
             factura.append(campo("Importe imponible (subtotal)", imponible, tipo="importe"))
         factura += impuestos
         self._campos_validacion[numero_doc] = {"captura": captura, "factura": factura}
+
+    def _preparar_campos_lote(self, numero_doc, dataframe=None):
+        dataframe = self.df_original if dataframe is None else dataframe
+        detalle = dataframe[
+            dataframe["Numero Doc"].astype(str).str.strip() == str(numero_doc).strip()
+        ]
+        if detalle.empty:
+            return {}
+        primer_fila = detalle.iloc[0]
+        valores = {
+            "Total a pagar": _formatear_importe(primer_fila.get("Total a Pagar")),
+            "Contrato": _valor(primer_fila, ["Contrato"]) or "-",
+            "Kilos": _valor(primer_fila, ["Unidades", "Kilos"]) or "-",
+            "Fecha de Pago": _valor(primer_fila, ["Fecha Pago"]) or "-",
+            "Nro. Doc. Interno": _valor(primer_fila, ["Numero Doc", "Nro. Doc. Interno"]) or "-",
+            "Nro. Legal (COE)": _valor(
+                primer_fila,
+                ["Nro_Legal", "Nro. Legal", "Numero documento fiscal", "Numero de CAE COE Factura", "COE"],
+            ) or "-",
+            "Vendedor": _valor(primer_fila, ["Nombre Vendedor", "Vendedor"]) or "-",
+        }
+        tarjetas = [{"titulo": titulo, "valor": valor} for titulo, valor in valores.items()]
+        registros_tax = construir_registros_retenciones_percepciones(detalle)
+        self._armar_campos(numero_doc, primer_fila, registros_tax, tarjetas=tarjetas)
+        return self._campos_validacion[numero_doc]
 
     # ------------------------------------------------------------------ interfaz
     def _crear_barra_validacion(self, cabecera, numero_doc):

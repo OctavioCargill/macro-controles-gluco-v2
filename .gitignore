@@ -24,6 +24,7 @@ data/*.xlsm
 data/*.xlsb
 data/*.csv
 data/control/
+data/validacion/
 data/liberación/
 # Registro de errores e inconsistencias (datos reales, uno por PC)
 data/registro_errores/
