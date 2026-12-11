@@ -314,7 +314,14 @@ PREGUNTAS = [
             "Si no encuentra la liquidación, elegila en «Sin asignar». Si hay dos archivos del mismo tipo para una "
             "liquidación, conserva el más nuevo y avisa. El resumen muestra los estados y con doble clic abre el "
             "detalle; podés cambiar el «Margen ± %» allí como siempre. El texto leído se guarda en «.indice.json» "
-            "dentro de esa carpeta compartida para evitar repetir el OCR."
+            "dentro de esa carpeta compartida para evitar repetir el OCR.\n"
+            "«Coincide» quiere decir que se vieron y coinciden los datos que importan (los cuatro de la captura; el "
+            "total y el COE de la factura). Si alguno no se ve, dice por ejemplo «Coincide (2 no se ven)» y cuenta "
+            "en «Incompletas o a revisar»: revisalo en el detalle.\n"
+            "Para que la carpeta no se llene, la app mueve a data/validacion/procesados/AAAA-MM-DD los archivos ya "
+            "usados con liquidaciones que salieron de los reportes y los que no se pudieron asignar en 7 días. No se "
+            "borra nada: si necesitás uno, volvé a copiarlo a data/validacion. Las asignaciones manuales se "
+            "recuerdan."
         ),
         "pantalla": "visualizacion",
         "relacionadas": ["ctl_validar_captura", "ctl_validar_factura"],

@@ -4,13 +4,17 @@ import json
 import logging
 import os
 import re
+import shutil
+import time
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
 
 from services.auditoria import APP_DATA_PATH
 from validacion import normalizar as N
+from validacion.comparador import DISTINTO, NO_SE_VE, REVISAR
 from validacion.lectura import Renglon, leer_imagen, leer_pdf
 
 logger = logging.getLogger(__name__)
@@ -23,6 +27,18 @@ COE_COLUMNAS = (
 DOC_COLUMNAS = ("Numero Doc", "Nro. Doc. Interno")
 COE_ETIQUETAS = ("nro legal", "numero legal", "numero de cae coe factura", "coe")
 DOC_ETIQUETAS = ("nro doc interno", "numero doc", "doc interno", "nro documento")
+
+# Archivos ya usados: se mueven a data/validacion/procesados/AAAA-MM-DD para que la carpeta no se llene.
+CARPETA_PROCESADOS = "procesados"
+DIAS_SIN_ASIGNAR = 7            # un archivo que nunca se pudo asignar se archiva a los 7 días de llegar
+
+# Datos que tienen que verse en la factura para decir «Coincide» (el resto es opcional en el PDF)
+CLAVES_FACTURA = ("Total a pagar", "Nro. Legal (COE)")
+
+# Estados del resumen
+COINCIDE_TODO = "Coincide"
+FALTA = "Falta"
+A_REVISAR = "A revisar"
 
 
 def carpeta_validacion():
@@ -104,6 +120,173 @@ class IndiceLecturas:
         temporal = self.ruta.with_name(f"{self.ruta.name}.{os.getpid()}.tmp")
         temporal.write_text(json.dumps(self._datos, ensure_ascii=False), encoding="utf-8")
         temporal.replace(self.ruta)
+
+
+class RegistroAsignaciones:
+    """Recuerda a qué liquidación se asignó cada archivo (automática o manualmente).
+
+    Sirve para dos cosas: que una asignación manual no se pierda al volver a procesar, y saber que un archivo
+    ya se usó con una liquidación que salió de los reportes (y entonces se puede archivar).
+    """
+
+    def __init__(self, carpeta=None):
+        self.carpeta = Path(carpeta or carpeta_validacion())
+        self.ruta = self.carpeta / ".asignaciones.json"
+        try:
+            datos = json.loads(self.ruta.read_text(encoding="utf-8"))
+            self._datos = datos if isinstance(datos, dict) else {}
+        except FileNotFoundError:
+            self._datos = {}
+        except (OSError, ValueError):
+            logger.warning("No se pudo leer %s; se empieza de cero.", self.ruta, exc_info=True)
+            self._datos = {}
+        self._cambios = False
+
+    @staticmethod
+    def _clave(ruta):
+        try:
+            return IndiceLecturas._clave(Path(ruta))
+        except OSError:
+            return None
+
+    def doc_de(self, ruta):
+        clave = self._clave(ruta)
+        return self._datos.get(clave, {}).get("doc") if clave else None
+
+    def ultima_vez(self, ruta):
+        """Último día en que el archivo se asignó a su liquidación (None si nunca)."""
+        clave = self._clave(ruta)
+        texto = self._datos.get(clave, {}).get("fecha") if clave else None
+        try:
+            return date.fromisoformat(texto) if texto else None
+        except ValueError:
+            return None
+
+    def recordar(self, ruta, numero_doc, manual=False):
+        clave = self._clave(ruta)
+        if not clave:
+            return
+        anterior = self._datos.get(clave, {})
+        if (anterior.get("doc") == str(numero_doc) and (anterior.get("manual") or not manual)
+                and anterior.get("fecha") == date.today().isoformat()):
+            return
+        self._datos[clave] = {"doc": str(numero_doc), "manual": bool(manual or anterior.get("manual")),
+                              "fecha": date.today().isoformat()}
+        self._cambios = True
+
+    def manuales(self, rutas):
+        """{ruta: doc} de los archivos que alguien asignó a mano antes."""
+        resultado = {}
+        for ruta in rutas:
+            clave = self._clave(ruta)
+            dato = self._datos.get(clave, {}) if clave else {}
+            if dato.get("manual"):
+                resultado[str(ruta)] = dato["doc"]
+        return resultado
+
+    def guardar(self):
+        if not self._cambios:
+            return
+        try:
+            self.carpeta.mkdir(parents=True, exist_ok=True)
+            temporal = self.ruta.with_name(f"{self.ruta.name}.{os.getpid()}.tmp")
+            temporal.write_text(json.dumps(self._datos, ensure_ascii=False, indent=1), encoding="utf-8")
+            temporal.replace(self.ruta)
+            self._cambios = False
+        except OSError:
+            logger.warning("No se pudo guardar %s", self.ruta, exc_info=True)
+
+
+def dias_en_carpeta(ruta, ahora=None):
+    """Días desde que el archivo llegó a la carpeta (en Windows, la fecha de creación de la copia)."""
+    estado = Path(ruta).stat()
+    llegada = max(estado.st_mtime, getattr(estado, "st_birthtime", 0) or estado.st_ctime)
+    return ((ahora or time.time()) - llegada) / 86400
+
+
+def elegir_para_archivar(sin_asignar, registro, documentos_actuales, dias=DIAS_SIN_ASIGNAR, ahora=None):
+    """Archivos «sin asignar» que conviene sacar de la carpeta.
+
+    - ya se habían usado (otro día) con una liquidación que no está más en los reportes (ya se controló y
+      salió), o
+    - nunca se pudieron asignar y llevan más de `dias` días en la carpeta.
+    Devuelve (para_archivar [(archivo, motivo)], quedan [archivo]).
+    """
+    documentos_actuales = {str(d) for d in documentos_actuales}
+    para_archivar, quedan = [], []
+    for archivo in sin_asignar:
+        try:
+            previo = registro.doc_de(archivo.ruta)
+            antiguedad = dias_en_carpeta(archivo.ruta, ahora)
+        except OSError:
+            quedan.append(archivo)
+            continue
+        usado_antes = (registro.ultima_vez(archivo.ruta) or date.today()) < date.today()
+        if previo and previo not in documentos_actuales and usado_antes:
+            para_archivar.append((archivo, f"ya usado con la liquidación {previo}, que no está en los reportes"))
+        elif not previo and antiguedad > dias:
+            para_archivar.append((archivo, f"sin asignar hace más de {dias} días"))
+        else:
+            quedan.append(archivo)
+    return para_archivar, quedan
+
+
+def archivar(rutas, carpeta=None, dia=None, subcarpeta=""):
+    """Mueve los archivos a procesados/AAAA-MM-DD[/subcarpeta]. Devuelve las rutas nuevas."""
+    destino = Path(carpeta or carpeta_validacion()) / CARPETA_PROCESADOS / (dia or date.today()).isoformat()
+    if subcarpeta:
+        destino = destino / subcarpeta
+    movidos = []
+    for ruta in rutas:
+        ruta = Path(ruta)
+        try:
+            destino.mkdir(parents=True, exist_ok=True)
+            nuevo = destino / ruta.name
+            numero = 2
+            while nuevo.exists():
+                nuevo = destino / f"{ruta.stem} ({numero}){ruta.suffix}"
+                numero += 1
+            shutil.move(str(ruta), str(nuevo))
+            movidos.append(nuevo)
+        except OSError:
+            logger.warning("No se pudo archivar %s", ruta, exc_info=True)
+    return movidos
+
+
+def estado_validacion(validacion, origen):
+    """Texto del resumen para una captura o factura ya comparada.
+
+    «Coincide» solo si se vieron los datos que importan: en la captura, los cuatro campos; en la factura, el
+    total y el COE. Si alguno no se vio, «Coincide (N no se ven)» o «Coincide (no se ve el total)».
+    """
+    if validacion is None:
+        return FALTA
+    distintos = validacion.cantidad(DISTINTO)
+    if distintos:
+        return f"{distintos} distinto{'s' if distintos > 1 else ''}"
+    no_vistos = [r.titulo for r in validacion.resultados if r.estado == NO_SE_VE]
+    if origen == "factura":
+        no_vistos = [t for t in no_vistos if t in CLAVES_FACTURA]
+        if no_vistos:
+            nombres = {"Total a pagar": "el total", "Nro. Legal (COE)": "el COE"}
+            return f"Coincide (no se ve {' ni '.join(nombres.get(t, t) for t in no_vistos)})"
+        if validacion.cantidad(REVISAR):
+            return A_REVISAR
+        return COINCIDE_TODO
+    if no_vistos:
+        return f"Coincide ({len(no_vistos)} no se ve{'n' if len(no_vistos) > 1 else ''})"
+    return COINCIDE_TODO
+
+
+def clasificar(captura, factura):
+    """«ok», «diferencias», «incompleta» o «pendiente» para una liquidación según sus dos estados."""
+    if any(e not in (FALTA, COINCIDE_TODO, A_REVISAR) and not e.startswith("Coincide") for e in (captura, factura)):
+        return "diferencias"
+    if captura == factura == COINCIDE_TODO:
+        return "ok"
+    if FALTA in (captura, factura) and all(e in (FALTA, COINCIDE_TODO) for e in (captura, factura)):
+        return "pendiente"
+    return "incompleta"
 
 
 def _texto_columna(fila, columnas):

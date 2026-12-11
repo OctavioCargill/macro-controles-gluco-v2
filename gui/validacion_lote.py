@@ -14,9 +14,7 @@ from gui.validacion_detalle import leer_tolerancia
 from services import errores
 from services.auditoria import APP_DATA_PATH
 from validacion import lote
-from validacion.comparador import (
-    DISTINTO, REVISAR, comparar_captura, comparar_factura,
-)
+from validacion.comparador import comparar_captura, comparar_factura
 
 logger = logging.getLogger(__name__)
 
@@ -256,7 +254,8 @@ class VentanaValidacionLote(ctk.CTkToplevel):
         contadores.pack(fill="x", pady=(0, 10))
         self._contadores = {}
         for clave, etiqueta in (
-            ("ok", "Todo OK"), ("diferencias", "Con diferencias"), ("sin_captura", "Sin captura"),
+            ("ok", "Todo OK"), ("diferencias", "Con diferencias"), ("incompletas", "Incompletas o a revisar"),
+            ("sin_captura", "Sin captura"),
             ("sin_factura", "Sin factura"), ("sin_asignar", "Archivos sin asignar"),
         ):
             panel = ctk.CTkFrame(contadores, fg_color="transparent")
@@ -266,26 +265,33 @@ class VentanaValidacionLote(ctk.CTkToplevel):
             contador.pack()
             self._contadores[clave] = contador
 
-        ctk.CTkLabel(marco, text="Liquidaciones", font=T.SUBTITULO, text_color=T.TEXTO).pack(anchor="w")
+        lbl_liquidaciones = ctk.CTkLabel(marco, text="Liquidaciones", font=T.SUBTITULO, text_color=T.TEXTO)
+        lbl_liquidaciones.pack(anchor="w")
         columnas = ("Doc", "COE", "Beneficiario", "Captura", "Factura")
-        self.tabla = ttk.Treeview(marco, columns=columnas, show="headings", height=12)
+        self.tabla = ttk.Treeview(marco, columns=columnas, show="headings", height=8)   # deja ver «Sin asignar»
         anchos = (105, 190, 350, 160, 160)
         for columna, ancho in zip(columnas, anchos):
             self.tabla.heading(columna, text=columna)
             self.tabla.column(columna, width=ancho, anchor="w", stretch=columna == "Beneficiario")
         self.tabla.pack(fill="both", expand=True, pady=(4, 10))
+        self.tabla.tag_configure("ok", foreground=T.OK)
+        self.tabla.tag_configure("diferencias", foreground=T.ERROR)
+        self.tabla.tag_configure("incompleta", foreground=T.AVISO)
         self.tabla.bind("<Double-1>", self._abrir_detalle)
 
-        ctk.CTkLabel(marco, text="Sin asignar", font=T.SUBTITULO, text_color=T.TEXTO).pack(anchor="w")
+        # «Sin asignar» va abajo de todo y se ubica antes que la lista: si la ventana es chica, se achica la
+        # lista de liquidaciones y no se pierden de vista los archivos sin asignar ni el botón para asignarlos.
+        lbl_sin_asignar = ctk.CTkLabel(marco, text="Sin asignar", font=T.SUBTITULO, text_color=T.TEXTO)
         self.tabla_sin_asignar = ttk.Treeview(
             marco, columns=("Archivo", "Tipo", "Motivo"), show="headings", height=4, selectmode="browse"
         )
         for columna, ancho in (("Archivo", 300), ("Tipo", 90), ("Motivo", 500)):
             self.tabla_sin_asignar.heading(columna, text=columna)
             self.tabla_sin_asignar.column(columna, width=ancho, anchor="w", stretch=columna == "Motivo")
-        self.tabla_sin_asignar.pack(fill="x", pady=(4, 6))
         asignar = ctk.CTkFrame(marco, fg_color="transparent")
-        asignar.pack(fill="x")
+        asignar.pack(side="bottom", fill="x", before=lbl_liquidaciones)
+        self.tabla_sin_asignar.pack(side="bottom", fill="x", pady=(4, 6), before=lbl_liquidaciones)
+        lbl_sin_asignar.pack(side="bottom", anchor="w", before=lbl_liquidaciones)
         self.combo_doc = ctk.CTkComboBox(asignar, values=[], width=260, state="readonly")
         self.combo_doc.pack(side="left")
         ctk.CTkButton(
@@ -358,12 +364,30 @@ class VentanaValidacionLote(ctk.CTkToplevel):
             self.after(0, self._progreso, posicion, total * 2, f"Leyendo {posicion} de {total} archivos…")
 
         if self._cancelar.is_set():
-            self.after(0, self._terminar, leidos, errores_lectura, {}, {}, [], True)
+            self.after(0, self._terminar, leidos, errores_lectura, {}, {}, (), True)
             return
 
-        _, asignados_todos, sin_asignar, duplicados_todos = lote.asignar_archivos(
-            leidos, self.df_todos, self._asignaciones_manuales
+        # Las asignaciones manuales de antes se recuerdan (las de esta ventana mandan sobre las guardadas).
+        registro = lote.RegistroAsignaciones(self.carpeta)
+        manuales = {**registro.manuales([archivo.ruta for archivo in leidos]), **self._asignaciones_manuales}
+        documentos_todos, asignados_todos, sin_asignar, duplicados_todos = lote.asignar_archivos(
+            leidos, self.df_todos, manuales
         )
+        for numero_doc, por_tipo in asignados_todos.items():
+            for archivo in por_tipo.values():
+                registro.recordar(archivo.ruta, numero_doc, manual=str(archivo.ruta) in self._asignaciones_manuales)
+        for duplicado in duplicados_todos:
+            registro.recordar(duplicado.reemplazado, duplicado.numero_doc)
+        # Archivos que ya no hacen falta en la carpeta: usados con una liquidación que salió de los reportes,
+        # o sin asignar hace más de una semana. Se mueven a procesados/AAAA-MM-DD (no se borran).
+        para_archivar, sin_asignar = lote.elegir_para_archivar(sin_asignar, registro, documentos_todos)
+        archivados = []
+        for archivo, motivo in para_archivar:
+            subcarpeta = "" if motivo.startswith("ya usado") else "sin_asignar"
+            movidos = lote.archivar([archivo.ruta], self.carpeta, subcarpeta=subcarpeta)
+            if movidos:
+                archivados.append((archivo.ruta.name, motivo))
+        registro.guardar()
         documentos = lote._indice_documentos(self.df)[0]
         seleccionados = set(documentos)
         asignados = {
@@ -405,7 +429,7 @@ class VentanaValidacionLote(ctk.CTkToplevel):
                        "Finalizando el resumen…")
         self.after(
             0, self._terminar, leidos, errores_lectura, documentos, resultados,
-            (sin_asignar, duplicados, fallas), self._cancelar.is_set(),
+            (sin_asignar, duplicados, fallas, archivados), self._cancelar.is_set(),
         )
 
     def _progreso(self, terminado, total, texto):
@@ -418,9 +442,9 @@ class VentanaValidacionLote(ctk.CTkToplevel):
         self._archivos_leidos = leidos
         self._errores_lectura = errores_lectura
         if detalle:
-            sin_asignar, duplicados, fallas = detalle
+            sin_asignar, duplicados, fallas, archivados = detalle
         else:
-            sin_asignar, duplicados, fallas = [], [], {}
+            sin_asignar, duplicados, fallas, archivados = [], [], {}, []
         self._duplicados = duplicados
         self._documentos = documentos or lote._indice_documentos(self.df)[0]
 
@@ -434,6 +458,9 @@ class VentanaValidacionLote(ctk.CTkToplevel):
 
         self._renderizar_resumen(resultados, sin_asignar, duplicados, errores_lectura, fallas)
         mensajes = []
+        if archivados:
+            mensajes.append(f"{len(archivados)} archivo(s) viejo(s) movido(s) a procesados.")
+            logger.info("Validación en lote: archivados %s", archivados)
         if duplicados:
             mensajes.append(f"{len(duplicados)} duplicado(s): se conservó el archivo más nuevo.")
         if errores_lectura or fallas:
@@ -459,15 +486,7 @@ class VentanaValidacionLote(ctk.CTkToplevel):
             self.destroy()
 
     def _estado_origen(self, numero_doc, origen):
-        validacion = self.owner._validaciones.get(numero_doc, {}).get(origen)
-        if validacion is None:
-            return "Falta"
-        distintos = validacion.cantidad(DISTINTO)
-        if distintos:
-            return f"{distintos} distintos"
-        if origen == "factura" and validacion.cantidad(REVISAR):
-            return "A revisar"
-        return "Coincide"
+        return lote.estado_validacion(self.owner._validaciones.get(numero_doc, {}).get(origen), origen)
 
     def _renderizar_resumen(self, resultados, sin_asignar, duplicados, errores_lectura, fallas=None):
         del resultados
@@ -475,7 +494,7 @@ class VentanaValidacionLote(ctk.CTkToplevel):
         for item in self.tabla.get_children():
             self.tabla.delete(item)
         docs = self._documentos or lote._indice_documentos(self.df)[0]
-        estadisticas = {"ok": 0, "diferencias": 0, "sin_captura": 0, "sin_factura": 0}
+        estadisticas = {"ok": 0, "diferencias": 0, "incompletas": 0, "sin_captura": 0, "sin_factura": 0}
         documentos_ordenados = sorted(docs, key=lambda doc: (lote._codigo(doc), doc))
         combo_values = []
         for numero_doc in documentos_ordenados:
@@ -486,15 +505,18 @@ class VentanaValidacionLote(ctk.CTkToplevel):
             )
             captura = self._estado_origen(numero_doc, "captura")
             factura = self._estado_origen(numero_doc, "factura")
-            if captura == "Falta":
+            if captura == lote.FALTA:
                 estadisticas["sin_captura"] += 1
-            if factura == "Falta":
+            if factura == lote.FALTA:
                 estadisticas["sin_factura"] += 1
-            if captura == factura == "Coincide":
+            clase = lote.clasificar(captura, factura)
+            if clase == "ok":
                 estadisticas["ok"] += 1
-            elif any(valor.endswith(" distintos") for valor in (captura, factura)):
+            elif clase == "diferencias":
                 estadisticas["diferencias"] += 1
-            self.tabla.insert("", "end", values=(numero_doc, coe, beneficiario, captura, factura))
+            elif clase == "incompleta":
+                estadisticas["incompletas"] += 1
+            self.tabla.insert("", "end", values=(numero_doc, coe, beneficiario, captura, factura), tags=(clase,))
             combo_values.append(numero_doc)
 
         estadisticas["sin_asignar"] = len(sin_asignar)

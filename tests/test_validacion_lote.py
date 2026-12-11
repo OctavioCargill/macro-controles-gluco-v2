@@ -210,3 +210,89 @@ def test_lote_se_limita_a_liquidaciones_visibles_tras_filtrar():
     resultado = dataframe_liquidaciones_visibles(df_original, df_visible)
     assert resultado["Numero Doc"].tolist() == ["501", "501"]
     assert resultado["Fila"].tolist() == [1, 2]
+
+
+# ------------------------------------------------------------ estado del resumen y archivo de usados
+
+def _validacion(origen, estados):
+    from validacion.comparador import Resultado, Validacion
+    return Validacion(origen, "x", [Resultado(titulo, "v", estado, "v") for titulo, estado in estados])
+
+
+def test_coincide_solo_si_se_vieron_los_datos_clave():
+    from validacion.comparador import COINCIDE, DISTINTO, NO_SE_VE, REVISAR
+    captura = _validacion("captura", [("Contrato", COINCIDE), ("Nro. Legal (COE)", NO_SE_VE),
+                                      ("Fecha de Pago", COINCIDE), ("Nro. Doc. Interno", NO_SE_VE)])
+    assert lote.estado_validacion(captura, "captura") == "Coincide (2 no se ven)"
+    completa = _validacion("captura", [("Contrato", COINCIDE), ("Nro. Legal (COE)", COINCIDE)])
+    assert lote.estado_validacion(completa, "captura") == "Coincide"
+    # en la factura el vendedor es opcional; el total y el COE no
+    factura = _validacion("factura", [("Total a pagar", COINCIDE), ("Nro. Legal (COE)", COINCIDE),
+                                      ("Vendedor", NO_SE_VE)])
+    assert lote.estado_validacion(factura, "factura") == "Coincide"
+    sin_total = _validacion("factura", [("Total a pagar", NO_SE_VE), ("Nro. Legal (COE)", COINCIDE)])
+    assert lote.estado_validacion(sin_total, "factura") == "Coincide (no se ve el total)"
+    revisar = _validacion("factura", [("Total a pagar", COINCIDE), ("Nro. Legal (COE)", COINCIDE),
+                                      ("Percepción: IVA", REVISAR)])
+    assert lote.estado_validacion(revisar, "factura") == "A revisar"
+    distinta = _validacion("captura", [("Contrato", DISTINTO), ("Nro. Legal (COE)", NO_SE_VE)])
+    assert lote.estado_validacion(distinta, "captura") == "1 distinto"
+    assert lote.estado_validacion(None, "factura") == "Falta"
+
+
+def test_clasificar():
+    assert lote.clasificar("Coincide", "Coincide") == "ok"
+    assert lote.clasificar("1 distinto", "Coincide") == "diferencias"
+    assert lote.clasificar("Coincide (2 no se ven)", "Coincide") == "incompleta"
+    assert lote.clasificar("Coincide", "A revisar") == "incompleta"
+    assert lote.clasificar("Coincide", "Falta") == "pendiente"
+    assert lote.clasificar("Falta", "Falta") == "pendiente"
+
+
+def test_asignacion_manual_se_recuerda(tmp_path):
+    imagen, _ = _archivos_sinteticos(tmp_path)
+    registro = lote.RegistroAsignaciones(tmp_path)
+    registro.recordar(imagen, "503", manual=True)
+    registro.guardar()
+    otra_vez = lote.RegistroAsignaciones(tmp_path)
+    assert otra_vez.manuales([imagen]) == {str(imagen): "503"}
+    archivo = _archivo(imagen, "captura", "sin códigos")
+    _, asignados, sin_asignar, _ = lote.asignar_archivos([archivo], _df(), otra_vez.manuales([imagen]))
+    assert list(asignados) == ["503"] and sin_asignar == []
+
+
+def test_archiva_usados_y_viejos(tmp_path):
+    import json
+    import time
+    from datetime import date, timedelta
+    carpeta = tmp_path / "validacion"
+    carpeta.mkdir()
+    rutas = {}
+    for nombre in ("usado_ayer.png", "usado_hoy.png", "viejo.png", "nuevo.png"):
+        rutas[nombre] = carpeta / nombre
+        Image.new("RGB", (10, 10), "white").save(rutas[nombre])
+    registro = lote.RegistroAsignaciones(carpeta)
+    registro.recordar(rutas["usado_ayer.png"], "900")      # liquidación que ya no está en los reportes
+    registro.recordar(rutas["usado_hoy.png"], "901")
+    clave = lote.IndiceLecturas._clave(rutas["usado_ayer.png"])
+    registro._datos[clave]["fecha"] = (date.today() - timedelta(days=1)).isoformat()
+    registro.guardar()
+    assert json.loads((carpeta / ".asignaciones.json").read_text(encoding="utf-8"))
+
+    archivos = [_archivo(r, "captura", "nada") for r in rutas.values()]
+    en_diez_dias = time.time() + 10 * 86400                  # «viejo» y «nuevo» llegaron hoy: a los 10 días…
+    para_archivar, quedan = lote.elegir_para_archivar(archivos, registro, {"501", "502"}, ahora=en_diez_dias)
+    motivos = {a.ruta.name: m for a, m in para_archivar}
+    assert set(motivos) == {"usado_ayer.png", "viejo.png", "nuevo.png"}
+    assert "900" in motivos["usado_ayer.png"]
+    assert [a.ruta.name for a in quedan] == ["usado_hoy.png"]  # se usó hoy: todavía no se archiva
+
+    para_archivar, quedan = lote.elegir_para_archivar(archivos, registro, {"501", "502"})
+    assert [a.ruta.name for a, _ in para_archivar] == ["usado_ayer.png"]   # hoy, solo el usado otro día
+
+    movidos = lote.archivar([rutas["usado_ayer.png"]], carpeta, dia=date(2026, 12, 11))
+    assert movidos == [carpeta / "procesados" / "2026-12-11" / "usado_ayer.png"]
+    assert not rutas["usado_ayer.png"].exists() and movidos[0].exists()
+    Image.new("RGB", (10, 10), "white").save(rutas["usado_ayer.png"])
+    otro = lote.archivar([rutas["usado_ayer.png"]], carpeta, dia=date(2026, 12, 11))
+    assert otro[0].name == "usado_ayer (2).png"                         # no pisa el anterior
