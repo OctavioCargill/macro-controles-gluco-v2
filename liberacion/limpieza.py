@@ -96,7 +96,8 @@ def _limpiar_pagadas(ruta_020, ruta_historico, ruta_pagados, fecha_netting, fech
     # 2) Filas del Histórico de controlados que corresponden a esos documentos
     libro_hist = load_workbook(ruta_historico)
     hoja_hist, fila_titulos, titulos_hist = _hoja_y_encabezado(libro_hist, ruta_historico.name)
-    col_doc = titulos_hist.index("Numero Doc") if "Numero Doc" in titulos_hist else titulos_hist.index("Documento")
+    # «Numero Doc» (app) y/o «Documento» (macro): en un histórico migrado conviven; se usa la que tenga dato.
+    cols_doc = [titulos_hist.index(c) for c in ("Numero Doc", "Documento") if c in titulos_hist]
     col_tipo = titulos_hist.index("Tipo Doc")
     col_fecha = titulos_hist.index("Fecha Pago") if "Fecha Pago" in titulos_hist else None
 
@@ -105,17 +106,18 @@ def _limpiar_pagadas(ruta_020, ruta_historico, ruta_pagados, fecha_netting, fech
         valores = [hoja_hist.cell(numero, c + 1).value for c in range(len(titulos_hist))]
         if all(v in (None, "") for v in valores):
             continue
-        clave = _clave(valores[col_doc], valores[col_tipo])
+        documento = next((valores[c] for c in cols_doc if valores[c] not in (None, "")), "")
+        clave = _clave(documento, valores[col_tipo])
         if clave in pagados_020:
             a_mover.append((numero, valores, pagados_020[clave]))
             if clave not in encontrados:
                 encontrados.add(clave)
-                resultado.documentos.append((normalizar(valores[col_doc]), _texto(valores[col_tipo]),
+                resultado.documentos.append((normalizar(documento), _texto(valores[col_tipo]),
                                              pagados_020[clave]["id"]))
         elif col_fecha is not None:
             fecha = a_fecha(valores[col_fecha])
             if fecha is not None and fecha.date() <= fecha_acreditacion:
-                resultado.pendientes.append((normalizar(valores[col_doc]), _texto(valores[col_tipo]), fecha))
+                resultado.pendientes.append((normalizar(documento), _texto(valores[col_tipo]), fecha))
     resultado.filas_movidas = len(a_mover)
     resultado.no_encontrados = [
         (f["nro"], f["concepto"]) for clave, f in pagados_020.items()

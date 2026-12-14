@@ -1193,6 +1193,20 @@ class PantallaLimpieza(ctk.CTkFrame):
                         hoja.cell(row=1, column=len(encabezado), value=nombre_col)
                 fila_inicio = hoja.max_row + 1
 
+            # Histórico migrado de la macro: «Documento», «ID LARGO» e «ID CORTO» se completan con los datos de
+            # «Numero Doc», «id_largo» e «id_corto» (y al revés), en lo nuevo y en lo que ya estaba guardado.
+            from processors.historico import completar_equivalentes, reparar_hoja_equivalentes
+
+            df_hist = completar_equivalentes(df_hist, encabezado)
+            for nombre_col in df_hist.columns:
+                if str(nombre_col) not in encabezado:
+                    encabezado.append(str(nombre_col))
+                    hoja.cell(row=1, column=len(encabezado), value=str(nombre_col))
+            columnas = [str(columna) for columna in df_hist.columns]
+            reparadas = reparar_hoja_equivalentes(hoja, encabezado)
+            if reparadas:
+                logger.info("Histórico: se completaron %s celdas de columnas equivalentes (macro/app).", reparadas)
+
             # Cada dato va a la columna con su mismo título, no a la misma posición.
             posicion = {}
             for idx, nombre_col in enumerate(encabezado, start=1):

@@ -225,6 +225,17 @@ def _mapa_columnas(encabezado, columnas, nombre_archivo):
     return mapa
 
 
+def _todas_las_columnas(encabezado, campos):
+    """{campo: [nombres]} → {campo: [índices de todas las columnas presentes, en orden de preferencia]}."""
+    posiciones = {}
+    for indice, valor in enumerate(encabezado):
+        clave = _clave(valor)
+        if clave and clave not in posiciones:
+            posiciones[clave] = indice
+    return {campo: [posiciones[_clave(n)] for n in nombres if _clave(n) in posiciones]
+            for campo, nombres in campos.items()}
+
+
 def _valor(fila, indice):
     if indice is None or indice >= len(fila):
         return ""
@@ -269,12 +280,26 @@ def cargar_historico(ruta) -> Lectura:
     nombre = Path(ruta).name
     inicio = _buscar_encabezado(filas, ["Tipo Doc", "Total a Pagar", "Fecha Pago"], f"Histórico ({nombre})")
     mapa = _mapa_columnas(filas[inicio], COLUMNAS_HISTORICO, f"Histórico ({nombre})")
+    # Un histórico migrado de la macro tiene «Documento» / «ID LARGO» / «ID CORTO» (renglones viejos) y
+    # «Numero Doc» / «id_largo» / «id_corto» (renglones de la app): se usa la que tenga dato en cada renglón.
+    alternativas = _todas_las_columnas(filas[inicio], {c: COLUMNAS_HISTORICO[c][0] for c in ("doc", "id_largo", "id_corto")})
+
+    def _completo(fila):
+        registro = {campo: _valor(fila, indice) for campo, indice in mapa.items()}
+        for campo, indices in alternativas.items():
+            for indice in indices:
+                valor = _valor(fila, indice)
+                if not vacio(valor):
+                    registro[campo] = valor
+                    break
+        return registro
+
     registros, avisos = [], []
     datos = filas[inicio + 1:]
     for numero, fila in enumerate(datos, start=inicio + 2):
-        registro = {campo: _valor(fila, indice) for campo, indice in mapa.items()}
+        registro = _completo(fila)
         if vacio(registro["doc"]):
-            restantes = sum(1 for f in datos[numero - inicio - 1:] if not vacio(_valor(f, mapa["doc"])))
+            restantes = sum(1 for f in datos[numero - inicio - 1:] if not vacio(_completo(f)["doc"]))
             if restantes:
                 avisos.append(
                     f"Histórico: la fila {numero} no tiene número de documento; como la macro, se ignoran "

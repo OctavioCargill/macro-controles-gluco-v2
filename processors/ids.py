@@ -128,6 +128,15 @@ def normalizar_columnas_id(df):
         return df
     df = df.copy()
 
+    # Si están las dos versiones (macro «ID LARGO» y app «id_largo»), se completan entre sí renglón a renglón.
+    for columna in list(df.columns):
+        clave = _clave_columna(columna)
+        for destino in ("id_largo", "id_corto"):
+            if clave == destino.replace("_", " ") and columna != destino and destino in df.columns:
+                propio = df[destino].map(_id_como_texto)
+                ajeno = df[columna].map(_id_como_texto)
+                df[destino] = propio.where(propio != "", ajeno)
+
     renombres = {}
     for columna in df.columns:
         clave = _clave_columna(columna)
@@ -142,21 +151,28 @@ def normalizar_columnas_id(df):
     if df.empty:
         return df
 
-    col_doc = next((c for c in _COLUMNAS_NUMERO_DOC if c in df.columns), None)
+    # Número de documento renglón a renglón: «Numero Doc» (app) o, si está vacío, «Documento» (macro).
+    columnas_doc = [c for c in _COLUMNAS_NUMERO_DOC if c in df.columns]
     prefijo = None
-    if col_doc and "Tipo Doc" in df.columns:
-        prefijo = df["Tipo Doc"].map(lambda v: "" if pd.isna(v) else str(v).strip()) + df[col_doc].apply(limpiar_numero)
+    if columnas_doc and "Tipo Doc" in df.columns:
+        documento = pd.Series("", index=df.index)
+        for columna in columnas_doc:
+            valores = df[columna].apply(limpiar_numero)
+            documento = documento.where(documento != "", valores)
+        prefijo = df["Tipo Doc"].map(lambda v: "" if pd.isna(v) else str(v).strip()) + documento
 
-    # ID corto que Excel guardó como número: se recupera del ID largo (tipo + doc + ID corto + ddmmaaaa)
+    # El ID corto se toma del ID largo (tipo + doc + ID corto + ddmmaaaa), que se guarda como texto y es
+    # confiable. La macro armaba el ID corto como número y en el .xlsb quedó con los últimos dígitos cambiados.
     if prefijo is not None:
         def _corto_desde_largo(i):
             largo, pre = df.at[i, "id_largo"], prefijo.at[i]
             if pre and largo.startswith(pre) and len(largo) > len(pre) + 8:
                 return largo[len(pre):-8]
             return ""
-        faltan = df["id_corto"].eq("")
-        for i in df.index[faltan]:
-            df.at[i, "id_corto"] = _corto_desde_largo(i)
+        for i in df.index:
+            desde_largo = _corto_desde_largo(i)
+            if desde_largo:
+                df.at[i, "id_corto"] = desde_largo
 
     # Lo que siga vacío se calcula como en CONTROLAR, si están los datos
     columnas_calculo = ("Numero de CAE COE Factura", "Numero documento fiscal")
